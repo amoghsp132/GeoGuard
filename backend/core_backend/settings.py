@@ -6,6 +6,7 @@ GPS-Based Restricted Area Warning & Violation Detection System for Vehicles
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
 
 SECRET_KEY = 'django-insecure-3q_4-7*fyrme6w3gtir91+7d1ru*jssjadr!^au3$ije-wnvpm'
 
