@@ -1,3 +1,6 @@
+import math
+import re
+
 from rest_framework import viewsets, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -130,17 +133,17 @@ class DashboardStatsAPIView(APIView):
 
 class PresetRoutesAPIView(APIView):
     """
-    Returns realistic pre-mapped GPS trajectories in Dharwad / SDMCET region
+    Returns realistic pre-mapped GPS trajectories in the Dharwad region
     for instant simulation demonstrations of approaching warning and zone violations.
     """
     def get(self, request):
         routes = [
             {
-                'id': 'sdmcet_cantonment_breach',
+                'id': 'campus_cantonment_breach',
                 'name': 'Route 1: Dhavalagiri Road Approach to Cantonment Zone (Violation Test)',
                 'description': 'Starts 1.2km away on PB Road, approaches within 500m (triggers warning), then enters restricted zone (triggers violation).',
                 'vehicle_number': 'KA-25-EA-1024',
-                'driver_name': 'Amogh S Patil',
+                'driver_name': 'Demo Driver 1',
                 'vehicle_type': 'CAR',
                 'waypoints': [
                     {'lat': 15.4485, 'lng': 75.0020, 'speed': 45.0, 'heading': 135.0},
@@ -154,18 +157,18 @@ class PresetRoutesAPIView(APIView):
                 ]
             },
             {
-                'id': 'campus_vip_corridor',
-                'name': 'Route 2: SDMCET Main Gate to VIP Convocation Corridor',
-                'description': 'Simulates vehicle entering campus, receiving warning 400m before VIP cordon, and navigating perimeter.',
+                'id': 'campus_boundary_breach',
+                'name': 'Route 2: Campus Boundary Breach Demo',
+                'description': 'Approaches the mapped campus perimeter, triggers a warning, then enters the restricted campus geofence.',
                 'vehicle_number': 'KA-25-MB-4412',
-                'driver_name': 'Aryan Shetty',
+                'driver_name': 'Demo Driver 2',
                 'vehicle_type': 'TRUCK',
                 'waypoints': [
-                    {'lat': 15.4550, 'lng': 75.0150, 'speed': 40.0, 'heading': 180.0},
-                    {'lat': 15.4520, 'lng': 75.0152, 'speed': 35.0, 'heading': 182.0},
-                    {'lat': 15.4490, 'lng': 75.0155, 'speed': 30.0, 'heading': 185.0},
-                    {'lat': 15.4465, 'lng': 75.0158, 'speed': 25.0, 'heading': 180.0},
-                    {'lat': 15.4440, 'lng': 75.0160, 'speed': 20.0, 'heading': 180.0},
+                    {'lat': 15.4360, 'lng': 75.0100, 'speed': 40.0, 'heading': 150.0},
+                    {'lat': 15.4335, 'lng': 75.0110, 'speed': 35.0, 'heading': 155.0},
+                    {'lat': 15.4310, 'lng': 75.0125, 'speed': 30.0, 'heading': 155.0},
+                    {'lat': 15.4290, 'lng': 75.0140, 'speed': 25.0, 'heading': 155.0},
+                    {'lat': 15.4270, 'lng': 75.0150, 'speed': 20.0, 'heading': 160.0},
                 ]
             },
             {
@@ -173,7 +176,7 @@ class PresetRoutesAPIView(APIView):
                 'name': 'Route 3: Dharwad Outer Bypass (Safe Route - No Violation)',
                 'description': 'Travels along outer highway safely outside all restricted zones. Proves zero false-positives.',
                 'vehicle_number': 'KA-25-Z-9009',
-                'driver_name': 'Dharesh Dodmani',
+                'driver_name': 'Demo Driver 3',
                 'vehicle_type': 'BUS',
                 'waypoints': [
                     {'lat': 15.4600, 'lng': 74.9950, 'speed': 60.0, 'heading': 210.0},
@@ -187,10 +190,10 @@ class PresetRoutesAPIView(APIView):
 
 
 class SeedDemoDataAPIView(APIView):
-    """Populates initial Dharwad / SDMCET restricted zones and sample vehicles"""
+    """Populates initial Dharwad restricted zones and sample vehicles"""
     def post(self, request):
-        # 1. SDMCET Cantonment Adjacent Zone (Dharwad)
-        zone1, _ = RestrictedZone.objects.get_or_create(
+        # 1. Cantonment Adjacent Zone (Dharwad)
+        zone1, _ = RestrictedZone.objects.update_or_create(
             name="Dharwad Cantonment Security Zone",
             defaults={
                 'description': 'High-security perimeter adjacent to military depot & radar installations. Strict vehicle prohibition without security clearance.',
@@ -210,30 +213,58 @@ class SeedDemoDataAPIView(APIView):
             }
         )
 
-        # 2. SDMCET High-Security Research & Exam Vault Zone
-        zone2, _ = RestrictedZone.objects.get_or_create(
-            name="SDMCET Examination & Research Cordon",
-            defaults={
-                'description': 'Restricted access zone around Central Computing & Research Labs during confidential evaluations.',
-                'zone_type': 'CAMPUS_RESTRICTED',
-                'severity': 'HIGH',
-                'warning_threshold_meters': 400.0,
-                'is_active': True,
-                'color': '#f97316',
-                # Polygon coordinates around SDMCET Dhavalagiri campus
-                'coordinates': [
-                    [15.4525, 75.0135],
-                    [15.4525, 75.0190],
-                    [15.4475, 75.0190],
-                    [15.4475, 75.0135],
-                    [15.4525, 75.0135]
-                ]
-            }
-        )
+        # 2. Campus Restricted Zone
+        campus_zone_defaults = {
+            'description': 'Restricted-area geofence following the SDM College of Engineering and Technology campus boundary mapped from OpenStreetMap.',
+            'zone_type': 'CAMPUS_RESTRICTED',
+            'severity': 'HIGH',
+            'warning_threshold_meters': 400.0,
+            'is_active': True,
+            'color': '#f97316',
+            # Campus outline from OpenStreetMap; stored as [latitude, longitude].
+            'coordinates': [
+                [15.4311411, 75.0122669],
+                [15.4309472, 75.0123040],
+                [15.4303640, 75.0127714],
+                [15.4294168, 75.0134151],
+                [15.4273797, 75.0141976],
+                [15.4268949, 75.0141991],
+                [15.4263716, 75.0141587],
+                [15.4261208, 75.0143012],
+                [15.4259164, 75.0143631],
+                [15.4259373, 75.0145117],
+                [15.4261461, 75.0151724],
+                [15.4261632, 75.0155108],
+                [15.4266764, 75.0156597],
+                [15.4271422, 75.0159209],
+                [15.4278694, 75.0161173],
+                [15.4293170, 75.0164907],
+                [15.4297153, 75.0166547],
+                [15.4304989, 75.0169181],
+                [15.4309726, 75.0156047],
+                [15.4314469, 75.0146484],
+                [15.4320167, 75.0136859],
+                [15.4320346, 75.0132356],
+                [15.4316990, 75.0126955],
+                [15.4314424, 75.0125563],
+                [15.4311411, 75.0122669]
+            ]
+        }
+        zone2 = RestrictedZone.objects.filter(zone_type='CAMPUS_RESTRICTED').first()
+        if zone2:
+            zone2.name = "Campus Restricted Area"
+            for field, value in campus_zone_defaults.items():
+                setattr(zone2, field, value)
+            zone2.save()
+        else:
+            zone2 = RestrictedZone.objects.create(
+                name="Campus Restricted Area",
+                **campus_zone_defaults
+            )
 
         # 3. Dharwad Disaster Relief Emergency Corridor
-        zone3, _ = RestrictedZone.objects.get_or_create(
-            name="VIP Convocation & Disaster Relief Corridor",
+        zone3, _ = RestrictedZone.objects.update_or_create(
+            name="VIP Emergency Corridor",
             defaults={
                 'description': 'Temporary restricted lane reserved exclusively for emergency convoy movement.',
                 'zone_type': 'VIP_CORRIDOR',
@@ -252,102 +283,124 @@ class SeedDemoDataAPIView(APIView):
         )
 
         # Sample Vehicles
-        v1, _ = Vehicle.objects.get_or_create(
+        v1, _ = Vehicle.objects.update_or_create(
             vehicle_number="KA-25-EA-1024",
             defaults={
-                'driver_name': 'Amogh S Patil',
-                'driver_phone': '+91 98450 11024',
+                'driver_name': 'Demo Driver 1',
+                'driver_phone': '',
                 'vehicle_type': 'CAR',
                 'current_latitude': 15.4485,
                 'current_longitude': 75.0020,
                 'current_speed': 45.0,
                 'current_heading': 135.0,
-                'current_status': 'NORMAL'
+                'current_status': 'NORMAL',
+                'distance_to_nearest_zone': None,
+                'eta_to_nearest_zone': None,
+                'nearest_zone': None,
+                'is_active_tracking': True
             }
         )
 
-        v2, _ = Vehicle.objects.get_or_create(
+        v2, _ = Vehicle.objects.update_or_create(
             vehicle_number="KA-25-MB-4412",
             defaults={
-                'driver_name': 'Aryan Shetty',
-                'driver_phone': '+91 97410 44120',
+                'driver_name': 'Demo Driver 2',
+                'driver_phone': '',
                 'vehicle_type': 'TRUCK',
                 'current_latitude': 15.4550,
                 'current_longitude': 75.0150,
                 'current_speed': 35.0,
                 'current_heading': 180.0,
-                'current_status': 'NORMAL'
+                'current_status': 'NORMAL',
+                'distance_to_nearest_zone': None,
+                'eta_to_nearest_zone': None,
+                'nearest_zone': None,
+                'is_active_tracking': True
             }
         )
 
-        v3, _ = Vehicle.objects.get_or_create(
+        v3, _ = Vehicle.objects.update_or_create(
             vehicle_number="KA-25-Z-9009",
             defaults={
-                'driver_name': 'Dharesh Dodmani',
-                'driver_phone': '+91 94801 90090',
+                'driver_name': 'Demo Driver 3',
+                'driver_phone': '',
                 'vehicle_type': 'BUS',
                 'current_latitude': 15.4600,
                 'current_longitude': 74.9950,
                 'current_speed': 60.0,
                 'current_heading': 210.0,
-                'current_status': 'NORMAL'
+                'current_status': 'NORMAL',
+                'distance_to_nearest_zone': None,
+                'eta_to_nearest_zone': None,
+                'nearest_zone': None,
+                'is_active_tracking': True
             }
         )
 
-        v4, _ = Vehicle.objects.get_or_create(
+        v4, _ = Vehicle.objects.update_or_create(
             vehicle_number="KA-25-X-7762",
             defaults={
-                'driver_name': 'Neha B Hunshikatti',
-                'driver_phone': '+91 99002 77620',
+                'driver_name': 'Demo Driver 4',
+                'driver_phone': '',
                 'vehicle_type': 'SECURITY_PATROL',
                 'current_latitude': 15.4435,
                 'current_longitude': 75.0080,
                 'current_speed': 25.0,
                 'current_heading': 90.0,
-                'current_status': 'NORMAL'
+                'current_status': 'NORMAL',
+                'distance_to_nearest_zone': None,
+                'eta_to_nearest_zone': None,
+                'nearest_zone': None,
+                'is_active_tracking': True
             }
         )
 
         # Demo Users for Role-Based Access Control
         # 1. Admin
-        admin_user, created = User.objects.get_or_create(
+        admin_user, _ = User.objects.get_or_create(
             username="admin",
-            defaults={'email': 'admin@sdmcet.ac.in', 'first_name': 'Dr. S. B.', 'last_name': 'Kulkarni'}
+            defaults={'email': 'admin@example.com', 'first_name': 'System', 'last_name': 'Administrator'}
         )
-        if created:
-            admin_user.set_password("admin123")
-            admin_user.is_staff = True
-            admin_user.is_superuser = True
-            admin_user.save()
-        UserProfile.objects.get_or_create(
+        admin_user.email = 'admin@example.com'
+        admin_user.first_name = 'System'
+        admin_user.last_name = 'Administrator'
+        admin_user.set_password("admin123")
+        admin_user.is_staff = True
+        admin_user.is_superuser = True
+        admin_user.save()
+        UserProfile.objects.update_or_create(
             user=admin_user,
-            defaults={'role': 'ADMIN', 'phone': '+91 94480 00001'}
+            defaults={'role': 'ADMIN', 'phone': ''}
         )
 
         # 2. Security Personnel
-        sec_user, created = User.objects.get_or_create(
+        sec_user, _ = User.objects.get_or_create(
             username="security",
-            defaults={'email': 'security@sdmcet.ac.in', 'first_name': 'Chief', 'last_name': 'Security Officer'}
+            defaults={'email': 'security@example.com', 'first_name': 'Security', 'last_name': 'Officer'}
         )
-        if created:
-            sec_user.set_password("security123")
-            sec_user.save()
-        UserProfile.objects.get_or_create(
+        sec_user.email = 'security@example.com'
+        sec_user.first_name = 'Security'
+        sec_user.last_name = 'Officer'
+        sec_user.set_password("security123")
+        sec_user.save()
+        UserProfile.objects.update_or_create(
             user=sec_user,
-            defaults={'role': 'SECURITY', 'phone': '+91 94480 00002'}
+            defaults={'role': 'SECURITY', 'phone': ''}
         )
 
         # 3. Vehicle Driver
-        driver_user, created = User.objects.get_or_create(
+        driver_user, _ = User.objects.get_or_create(
             username="driver",
-            defaults={'email': 'driver@sdmcet.ac.in', 'first_name': 'Amogh S', 'last_name': 'Patil'}
+            defaults={'email': 'driver@example.com', 'first_name': 'Demo', 'last_name': 'Driver'}
         )
-        if created:
-            driver_user.set_password("driver123")
-            driver_user.save()
-        UserProfile.objects.get_or_create(
+        driver_user.email = 'driver@example.com'
+        driver_user.first_name = 'Demo'
+        driver_user.last_name = 'Driver'
+        driver_user.set_password("driver123")
+        driver_user.save()
+        UserProfile.objects.update_or_create(
             user=driver_user,
-            defaults={'role': 'DRIVER', 'phone': '+91 98450 11024', 'assigned_vehicle_number': 'KA-25-EA-1024'}
+            defaults={'role': 'DRIVER', 'phone': '', 'assigned_vehicle_number': 'KA-25-EA-1024'}
         )
 
         return Response({
@@ -366,11 +419,45 @@ class RegisterAPIView(APIView):
         email = request.data.get('email', '').strip()
         full_name = request.data.get('full_name', '').strip()
         role = request.data.get('role', 'SECURITY').upper()
-        phone = request.data.get('phone', '').strip()
+        phone = (request.data.get('phone') or '').strip()
         vehicle_number = request.data.get('vehicle_number', '').strip()
+        reg_latitude = request.data.get('latitude')
+        reg_longitude = request.data.get('longitude')
 
         if not username or not password:
             return Response({'error': 'Username and password are required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        phone_digits = re.sub(r'\D', '', phone)
+        if (
+            not phone
+            or not re.fullmatch(r'\+?[0-9\s().-]+', phone)
+            or not 7 <= len(phone_digits) <= 15
+        ):
+            return Response(
+                {'error': 'A valid phone number containing 7 to 15 digits is required.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        latitude = longitude = None
+        if reg_latitude is not None or reg_longitude is not None:
+            try:
+                latitude = float(reg_latitude)
+                longitude = float(reg_longitude)
+            except (TypeError, ValueError):
+                return Response(
+                    {'error': 'Valid latitude and longitude must be provided together.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if (
+                not math.isfinite(latitude)
+                or not math.isfinite(longitude)
+                or not -90 <= latitude <= 90
+                or not -180 <= longitude <= 180
+            ):
+                return Response(
+                    {'error': 'Latitude or longitude is outside the valid range.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
         if User.objects.filter(username=username).exists():
             return Response({'error': 'Username already exists.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -394,6 +481,16 @@ class RegisterAPIView(APIView):
             phone=phone,
             assigned_vehicle_number=vehicle_number
         )
+
+        if latitude is not None and longitude is not None:
+            profile.last_known_latitude = latitude
+            profile.last_known_longitude = longitude
+            profile.location_updated_at = timezone.now()
+            profile.save(update_fields=[
+                'last_known_latitude',
+                'last_known_longitude',
+                'location_updated_at'
+            ])
 
         # If driver, register their vehicle if provided
         if role == 'DRIVER' and vehicle_number:
@@ -459,6 +556,18 @@ class LoginAPIView(APIView):
             defaults={'role': 'ADMIN' if user.is_superuser else 'SECURITY'}
         )
 
+        # Update user location if sent with login
+        login_lat = request.data.get('latitude')
+        login_lng = request.data.get('longitude')
+        if login_lat is not None and login_lng is not None:
+            try:
+                profile.last_known_latitude = float(login_lat)
+                profile.last_known_longitude = float(login_lng)
+                profile.location_updated_at = timezone.now()
+                profile.save()
+            except (ValueError, TypeError):
+                pass
+
         return Response({
             'status': 'success',
             'message': 'Login successful',
@@ -474,3 +583,79 @@ class LoginAPIView(APIView):
             }
         })
 
+
+class UpdateLocationAPIView(APIView):
+    """Store user's browser-captured geolocation for proximity notifications"""
+    def post(self, request):
+        username = request.data.get('username')
+        latitude = request.data.get('latitude')
+        longitude = request.data.get('longitude')
+
+        if not username or latitude is None or longitude is None:
+            return Response({'error': 'username, latitude, longitude required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.get(username=username)
+            profile, _ = UserProfile.objects.get_or_create(
+                user=user,
+                defaults={'role': 'SECURITY'}
+            )
+            profile.last_known_latitude = float(latitude)
+            profile.last_known_longitude = float(longitude)
+            profile.location_updated_at = timezone.now()
+            profile.save()
+
+            return Response({
+                'status': 'success',
+                'message': 'Location updated',
+                'latitude': profile.last_known_latitude,
+                'longitude': profile.last_known_longitude,
+            })
+        except User.DoesNotExist:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+class PushSubscriptionAPIView(APIView):
+    """Store Web Push subscription for a user"""
+    def post(self, request):
+        username = request.data.get('username')
+        subscription = request.data.get('subscription')
+
+        if not username or not subscription:
+            return Response({'error': 'username and subscription required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.get(username=username)
+            profile, _ = UserProfile.objects.get_or_create(
+                user=user,
+                defaults={'role': 'SECURITY'}
+            )
+            profile.push_subscription = subscription
+            profile.save()
+
+            return Response({'status': 'success', 'message': 'Push subscription saved'})
+        except User.DoesNotExist:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+class NotifyNearbyDriversAPIView(APIView):
+    """Manually trigger notification to all drivers near a specific zone"""
+    def post(self, request):
+        zone_id = request.data.get('zone_id')
+
+        if not zone_id:
+            return Response({'error': 'zone_id required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            zone = RestrictedZone.objects.get(id=zone_id)
+        except RestrictedZone.DoesNotExist:
+            return Response({'error': 'Zone not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        from .notifications import notify_nearby_drivers
+        count = notify_nearby_drivers(zone)
+
+        return Response({
+            'status': 'success',
+            'message': f'Notified {count} nearby drivers about {zone.name}',
+            'notified_count': count
+        })

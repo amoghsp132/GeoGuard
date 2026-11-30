@@ -2,11 +2,7 @@ import React, { useState } from 'react';
 import { 
   ArrowLeft, 
   ArrowRight, 
-  AlertCircle,
-  Zap,
-  Car,
-  Shield,
-  UserCheck
+  AlertCircle
 } from 'lucide-react';
 import { loginUser } from '../api';
 
@@ -31,33 +27,20 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
     }
   };
 
-  const handleQuickDemo = async (demoUser, demoPass) => {
-    setError('');
-    setLoading(true);
-    try {
-      const res = await loginUser(demoUser, demoPass);
-      onAuthSuccess(res.user);
-    } catch (err) {
-      setError(err.message || 'Demo login failed');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-black text-white flex flex-col justify-between p-4 sm:p-6 font-sans">
       
-      {/* Top Uber Nav Bar */}
+      {/* Top navigation */}
       <div className="max-w-xl mx-auto w-full flex items-center justify-between">
         <button
           onClick={onGoToLanding}
           className="flex items-center space-x-2 text-xs font-semibold text-neutral-400 hover:text-white transition py-2"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Uber GeoGuard</span>
+          <span>Back to GeoGuard</span>
         </button>
 
-        <span className="text-xl font-black tracking-tighter text-white">Uber</span>
+        <span className="text-xl font-black tracking-tighter text-white">GeoGuard</span>
       </div>
 
       {/* Main Form Center Box */}
@@ -80,7 +63,7 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
           </div>
         )}
 
-        {/* Uber-style Input Fields */}
+        {/* Sign-in fields */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="text-xs font-bold text-neutral-400 block mb-1.5 uppercase tracking-wider">
@@ -120,66 +103,6 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
           </button>
         </form>
 
-        {/* Uber 1-Click Fast Roles (For Viva & Presentation) */}
-        <div className="pt-6 border-t border-neutral-800/80 space-y-3">
-          <p className="text-xs font-bold text-neutral-400 uppercase tracking-wider text-center">
-            Instant Demo Profiles:
-          </p>
-
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => handleQuickDemo('admin', 'admin123')}
-              className="w-full p-3 rounded-2xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 flex items-center justify-between transition text-left"
-            >
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-neutral-800 rounded-xl text-white">
-                  <UserCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white">Dr. S. B. Kulkarni (Admin)</p>
-                  <p className="text-[10px] text-neutral-400">Full Geofence & Zone Studio Privileges</p>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-neutral-400 font-mono">admin123</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleQuickDemo('security', 'security123')}
-              className="w-full p-3 rounded-2xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 flex items-center justify-between transition text-left"
-            >
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-neutral-800 rounded-xl text-emerald-400">
-                  <Shield className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white">Campus Security Officer</p>
-                  <p className="text-[10px] text-neutral-400">Tactical Map & Incident Escalation</p>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-neutral-400 font-mono">security123</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleQuickDemo('driver', 'driver123')}
-              className="w-full p-3 rounded-2xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 flex items-center justify-between transition text-left"
-            >
-              <div className="flex items-center space-x-3">
-                <div className="p-2 bg-neutral-800 rounded-xl text-amber-400">
-                  <Car className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white">Amogh S Patil (Driver)</p>
-                  <p className="text-[10px] text-neutral-400">Vehicle KA-25-EA-1024 • Driver HUD</p>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-neutral-400 font-mono">driver123</span>
-            </button>
-          </div>
-        </div>
-
         {/* Switch to Signup */}
         <div className="pt-4 text-center">
           <p className="text-xs text-neutral-400">
@@ -193,11 +116,6 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
           </p>
         </div>
 
-      </div>
-
-      {/* Footer */}
-      <div className="text-center text-[11px] text-neutral-600 max-w-xl mx-auto py-2">
-        SDMCET Dharwad • CSE Major Project
       </div>
 
     </div>

@@ -5,7 +5,11 @@ import {
   AlertCircle,
   Car,
   Shield,
-  UserCheck
+  UserCheck,
+  Phone,
+  MapPin,
+  Loader2,
+  CheckCircle2
 } from 'lucide-react';
 import { registerUser } from '../api';
 
@@ -13,29 +17,74 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState('SECURITY');
   const [vehicleNumber, setVehicleNumber] = useState('KA-25-EA-1024');
 
+  // Location capture state
+  const [locationStatus, setLocationStatus] = useState('idle'); // idle | loading | success | error
+  const [capturedLocation, setCapturedLocation] = useState(null);
+  const [locationError, setLocationError] = useState('');
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const captureLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation is not supported by your browser.');
+      setLocationStatus('error');
+      return;
+    }
+
+    setLocationStatus('loading');
+    setLocationError('');
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setCapturedLocation({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy
+        });
+        setLocationStatus('success');
+      },
+      (err) => {
+        setLocationError(err.message || 'Location access denied.');
+        setLocationStatus('error');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setError('Enter a phone number containing 7 to 15 digits.');
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const res = await registerUser({
+      const payload = {
         username,
         password,
         full_name: fullName,
-        email,
         phone,
         role,
         vehicle_number: role === 'DRIVER' ? vehicleNumber : ''
-      });
+      };
+
+      // Include location if captured
+      if (capturedLocation) {
+        payload.latitude = capturedLocation.lat;
+        payload.longitude = capturedLocation.lng;
+      }
+
+      const res = await registerUser(payload);
       onAuthSuccess(res.user);
     } catch (err) {
       setError(err.message || 'Registration failed. Please check your inputs.');
@@ -54,10 +103,10 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
           className="flex items-center space-x-2 text-xs font-semibold text-neutral-400 hover:text-white transition py-2"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Uber GeoGuard</span>
+          <span>Back to GeoGuard</span>
         </button>
 
-        <span className="text-xl font-black tracking-tighter text-white">Uber</span>
+        <span className="text-xl font-black tracking-tighter text-white">GeoGuard</span>
       </div>
 
       {/* Main Container */}
@@ -87,7 +136,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
             <input
               type="text"
               required
-              placeholder="e.g. driver_amogh"
+              placeholder="e.g. driver_demo"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
@@ -114,11 +163,84 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
             </label>
             <input
               type="text"
-              placeholder="e.g. Amogh S Patil"
+              placeholder="e.g. Demo Driver"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
             />
+          </div>
+
+          {/* Phone Number */}
+          <div>
+            <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
+              Phone Number *
+            </label>
+            <div className="relative">
+              <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500" />
+              <input
+                type="tel"
+                required
+                inputMode="tel"
+                autoComplete="tel"
+                minLength={7}
+                maxLength={20}
+                placeholder="+91 98765 43210"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
+              />
+            </div>
+            <p className="text-[10px] text-neutral-500 mt-1 ml-1">
+              Saved to your profile. SMS alerts are not enabled in this demo.
+            </p>
+          </div>
+
+          {/* Location Capture */}
+          <div>
+            <label className="text-xs font-bold text-neutral-400 block mb-1.5 uppercase tracking-wider">
+              Optional Location Sharing
+            </label>
+            <button
+              type="button"
+              onClick={captureLocation}
+              disabled={locationStatus === 'loading'}
+              className={`w-full p-3.5 rounded-2xl border text-left transition flex items-center justify-between ${
+                locationStatus === 'success'
+                  ? 'bg-emerald-950/30 border-emerald-600/50 text-emerald-400'
+                  : locationStatus === 'error'
+                  ? 'bg-red-950/30 border-red-600/50 text-red-400'
+                  : 'bg-neutral-900 border-neutral-800 text-neutral-300 hover:border-neutral-700'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                {locationStatus === 'loading' ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-white" />
+                ) : locationStatus === 'success' ? (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                ) : (
+                  <MapPin className="w-5 h-5" />
+                )}
+                <div>
+                  <p className="text-xs font-bold">
+                    {locationStatus === 'success'
+                      ? 'Location Captured'
+                      : locationStatus === 'loading'
+                      ? 'Acquiring GPS fix...'
+                      : 'Share My Current Location'}
+                  </p>
+                  <p className="text-[10px] opacity-70 mt-0.5">
+                    {locationStatus === 'success' && capturedLocation
+                      ? `${capturedLocation.lat.toFixed(5)}, ${capturedLocation.lng.toFixed(5)} (±${capturedLocation.accuracy?.toFixed(0)}m)`
+                      : locationStatus === 'error'
+                      ? locationError
+                      : 'Your browser will ask permission. Shared once during signup; not tracked in the background.'}
+                  </p>
+                </div>
+              </div>
+              {locationStatus !== 'loading' && locationStatus !== 'success' && (
+                <MapPin className="w-4 h-4 text-neutral-500" />
+              )}
+            </button>
           </div>
 
           {/* Role Selection */}
@@ -171,7 +293,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || locationStatus === 'loading'}
             className="w-full bg-white hover:bg-neutral-200 text-black font-bold text-sm py-4 rounded-2xl transition shadow flex items-center justify-center gap-2 mt-4"
           >
             <span>{loading ? 'Creating...' : 'Sign Up'}</span>
@@ -192,11 +314,6 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
         </div>
 
       </div>
-
-      <div className="text-center text-[11px] text-neutral-600 max-w-xl mx-auto py-2">
-        SDMCET Dharwad • CSE Major Project
-      </div>
-
     </div>
   );
 }

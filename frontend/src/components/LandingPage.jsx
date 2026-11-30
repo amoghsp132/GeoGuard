@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import NearbyWarningDemo from './NearbyWarningDemo';
 import { 
   Shield, 
   Navigation, 
@@ -11,30 +12,21 @@ import {
   ChevronRight, 
   ShieldAlert,
   Zap,
-  UserCheck
 } from 'lucide-react';
 
 export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) {
-  const [selectedRide, setSelectedRide] = useState('uber_go');
+  const [selectedRide, setSelectedRide] = useState('standard_vehicle');
 
   return (
     <div className="min-h-screen bg-black text-white font-sans selection:bg-white selection:text-black flex flex-col">
       
-      {/* Uber Minimal Navigation Bar */}
+      {/* Main navigation */}
       <header className="border-b border-neutral-800 bg-black sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
           
-          {/* Uber Wordmark Brand */}
           <div className="flex items-center space-x-6">
             <div className="flex items-center space-x-2">
-              <span className="text-2xl font-black tracking-tighter text-white">Uber</span>
               <span className="text-xl font-bold tracking-tight text-neutral-300">GeoGuard</span>
-            </div>
-            
-            <div className="hidden md:flex items-center space-x-1">
-              <span className="text-[11px] font-semibold bg-neutral-900 border border-neutral-700/80 text-neutral-300 px-2.5 py-1 rounded-full">
-                SDMCET Dharwad • CSE Major Project
-              </span>
             </div>
           </div>
 
@@ -57,10 +49,10 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
         </div>
       </header>
 
-      {/* Main Hero Split View (Uber.com Layout) */}
+      {/* Main hero */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-16 w-full flex-1 flex flex-col lg:flex-row items-center justify-between gap-12">
         
-        {/* Left Column: Uber Booking Card & Headlines */}
+        {/* Vehicle and dispatch controls */}
         <div className="w-full lg:w-1/2 space-y-6">
           
           <div>
@@ -73,7 +65,7 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
             </p>
           </div>
 
-          {/* Uber Style Booking / Dispatch Container */}
+          {/* Vehicle and dispatch panel */}
           <div className="bg-neutral-950 border border-neutral-800 rounded-3xl p-6 shadow-2xl space-y-4">
             
             {/* Mode Selector Tabs */}
@@ -92,7 +84,7 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
               </button>
             </div>
 
-            {/* Uber Origin & Destination Visual Inputs */}
+            {/* Origin and destination */}
             <div className="space-y-2 relative">
               
               {/* Pickup */}
@@ -100,7 +92,7 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
                 <div className="w-2.5 h-2.5 rounded-full bg-white shrink-0 ml-1"></div>
                 <div className="flex-1">
                   <p className="text-[10px] text-neutral-400 font-medium">Pickup location</p>
-                  <p className="text-xs font-semibold text-white">Dhavalagiri Main Gate, SDMCET</p>
+                  <p className="text-xs font-semibold text-white">Dhavalagiri Main Gate</p>
                 </div>
               </div>
 
@@ -121,15 +113,15 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
-                  onClick={() => setSelectedRide('uber_go')}
+                  onClick={() => setSelectedRide('standard_vehicle')}
                   className={`p-3 rounded-2xl border text-left transition ${
-                    selectedRide === 'uber_go' 
+                    selectedRide === 'standard_vehicle'
                       ? 'bg-neutral-800 border-white text-white' 
                       : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-700'
                   }`}
                 >
                   <Car className="w-5 h-5 mb-1.5 text-white" />
-                  <p className="text-xs font-bold text-white">UberGo</p>
+                  <p className="text-xs font-bold text-white">Standard</p>
                   <p className="text-[10px] text-neutral-400">Road Snapped</p>
                 </button>
 
@@ -163,7 +155,7 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
               </div>
             </div>
 
-            {/* CTAs in Uber Black/White Theme */}
+            {/* Actions */}
             <div className="pt-2 flex flex-col sm:flex-row gap-2">
               <button
                 onClick={onQuickDemo}
@@ -185,7 +177,7 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
 
         </div>
 
-        {/* Right Column: Sleek Uber-style Live Map & Incident HUD Mockup */}
+        {/* Live map and incident preview */}
         <div className="w-full lg:w-1/2 flex justify-center">
           <div className="w-full max-w-md bg-neutral-950 border border-neutral-800 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
             
@@ -198,7 +190,7 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
               <span className="text-[10px] font-mono text-neutral-400">500m Geofence Buffer</span>
             </div>
 
-            {/* Live Driver Heads-up Simulation Banner (Uber Driver style) */}
+            {/* Driver heads-up simulation banner */}
             <div className="my-5 bg-neutral-900 border border-neutral-800 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
@@ -230,7 +222,7 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
                   </div>
                   <div>
                     <p className="font-bold text-white">KA-25-EA-1024</p>
-                    <p className="text-[10px] text-neutral-400">Driver: Amogh S Patil • 42 km/h</p>
+                    <p className="text-[10px] text-neutral-400">Demo driver • 42 km/h</p>
                   </div>
                 </div>
                 <span className="text-[10px] font-semibold bg-neutral-800 text-neutral-300 px-2 py-1 rounded-full border border-neutral-700">
@@ -266,37 +258,11 @@ export default function LandingPage({ onGoToSignup, onGoToLogin, onQuickDemo }) 
 
       </section>
 
-      {/* Academic Details & Supervisor Bar */}
-      <section className="border-t border-neutral-900 bg-neutral-950 py-10 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
-          
-          <div className="p-5 bg-neutral-900/60 border border-neutral-800/80 rounded-2xl flex items-center space-x-4">
-            <div className="p-3 bg-neutral-800 rounded-2xl text-white">
-              <UserCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-[10px] uppercase font-bold tracking-widest text-neutral-400">Project Guide</p>
-              <h4 className="text-base font-bold text-white mt-0.5">Dr. S. B. Kulkarni</h4>
-              <p className="text-xs text-neutral-400">Associate Professor, Dept. of CSE & Dean IPD, SDMCET</p>
-            </div>
-          </div>
+      <NearbyWarningDemo />
 
-          <div className="p-5 bg-neutral-900/60 border border-neutral-800/80 rounded-2xl">
-            <p className="text-[10px] uppercase font-bold tracking-widest text-neutral-400 mb-2">Student Engineers</p>
-            <div className="grid grid-cols-2 gap-2 text-xs font-medium text-neutral-300">
-              <div>• Amogh S Patil <span className="text-neutral-500 font-mono">(2SD23CS011)</span></div>
-              <div>• Aryan Shetty <span className="text-neutral-500 font-mono">(2SD23CS019)</span></div>
-              <div>• Dharesh Dodmani <span className="text-neutral-500 font-mono">(2SD23CS030)</span></div>
-              <div>• Neha B Hunshikatti <span className="text-neutral-500 font-mono">(2SD23CS062)</span></div>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
-      {/* Uber Minimal Footer */}
+      {/* Footer */}
       <footer className="border-t border-neutral-900 py-6 px-4 text-center text-xs text-neutral-600">
-        SDM College of Engineering & Technology, Dhavalagiri, Dharwad – 580002 • Department of Computer Science & Engineering
+        GeoGuard • GPS-based restricted-area monitoring
       </footer>
 
     </div>

@@ -15,6 +15,14 @@ class UserProfile(models.Model):
     phone = models.CharField(max_length=20, blank=True, default='')
     assigned_vehicle_number = models.CharField(max_length=30, blank=True, default='')
 
+    # Location captured at registration/login
+    last_known_latitude = models.FloatField(null=True, blank=True)
+    last_known_longitude = models.FloatField(null=True, blank=True)
+    location_updated_at = models.DateTimeField(null=True, blank=True)
+
+    # Push notification subscription (Web Push API / VAPID)
+    push_subscription = models.JSONField(null=True, blank=True, help_text="Web Push subscription object {endpoint, keys}")
+
     def __str__(self):
         return f"{self.user.username} ({self.get_role_display()})"
 

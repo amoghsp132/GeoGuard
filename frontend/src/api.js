@@ -1,11 +1,24 @@
-const API_BASE = 'http://localhost:8000/api';
-const WS_BASE = 'ws://localhost:8000/ws';
+const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+const API_BASE = import.meta.env.VITE_API_BASE || (
+  isLocalHost ? 'http://localhost:8000/api' : `${window.location.origin}/api`
+);
+const websocketProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const WS_BASE = import.meta.env.VITE_WS_BASE || (
+  isLocalHost
+    ? `${websocketProtocol}//localhost:8000/ws`
+    : `${websocketProtocol}//${window.location.host}/ws`
+);
 
-export async function loginUser(username, password) {
+export async function loginUser(username, password, latitude, longitude) {
+  const payload = { username, password };
+  if (latitude != null && longitude != null) {
+    payload.latitude = latitude;
+    payload.longitude = longitude;
+  }
   const res = await fetch(`${API_BASE}/auth/login/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
+    body: JSON.stringify(payload)
   });
   if (!res.ok) {
     const err = await res.json();
@@ -34,6 +47,9 @@ export async function fetchStats() {
 
 export async function fetchZones() {
   const res = await fetch(`${API_BASE}/zones/`);
+  if (!res.ok) {
+    throw new Error('Could not load restricted zones');
+  }
   return res.json();
 }
 
@@ -88,7 +104,11 @@ export async function sendLocationPing(locationData) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(locationData)
   });
-  return res.json();
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || data.detail || 'Location update failed');
+  }
+  return data;
 }
 
 export async function fetchPresetRoutes() {
@@ -140,6 +160,33 @@ export function createDriverWebSocket(vehicleNumber, onMessage, onOpen, onError)
     console.error('Failed to connect to Driver WS', err);
   }
   return socket;
+}
+
+export async function updateUserLocation(username, latitude, longitude) {
+  const res = await fetch(`${API_BASE}/user/location/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, latitude, longitude })
+  });
+  return res.json();
+}
+
+export async function subscribePushNotifications(username, subscription) {
+  const res = await fetch(`${API_BASE}/user/push-subscribe/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, subscription })
+  });
+  return res.json();
+}
+
+export async function notifyNearbyDrivers(zoneId) {
+  const res = await fetch(`${API_BASE}/notify/nearby-drivers/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ zone_id: zoneId })
+  });
+  return res.json();
 }
 
 // Built-in Web Audio Alert Sound Generator (synthesizes warning beep or violation siren)

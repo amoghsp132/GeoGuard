@@ -25,8 +25,8 @@ import {
 } from 'lucide-react';
 import { sendLocationPing, playAlertTone } from '../api';
 
-const uberCarMarkerIcon = L.divIcon({
-  className: 'uber-driver-car-marker',
+const driverCarMarkerIcon = L.divIcon({
+  className: 'driver-car-marker',
   html: `
     <div style="position: relative; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;">
       <div style="width: 28px; height: 28px; border-radius: 9999px; background: #000000; border: 2px solid #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.6);">
@@ -58,7 +58,7 @@ export default function DriverHUD({
   setSoundEnabled,
   onLocationSent
 }) {
-  const [selectedRouteId, setSelectedRouteId] = useState('sdmcet_cantonment_breach');
+  const [selectedRouteId, setSelectedRouteId] = useState('campus_boundary_breach');
   const [currentStep, setCurrentStep] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [simSpeed, setSimSpeed] = useState(2500);
@@ -241,7 +241,7 @@ export default function DriverHUD({
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
       
-      {/* Uber Driver App In-Cabin Top Navigation Banner */}
+      {/* Driver heads-up banner */}
       <div className={`rounded-3xl p-6 transition-all duration-300 shadow-2xl relative overflow-hidden ${
         hudState.status === 'VIOLATION_INSIDE' 
           ? 'bg-red-600 text-white' 
@@ -263,8 +263,8 @@ export default function DriverHUD({
             <div>
               <div className="flex items-center space-x-2">
                 <span className="text-xs uppercase font-black tracking-widest opacity-80">
-                  {hudState.status === 'VIOLATION_INSIDE' ? '🚨 CRITICAL RESTRICTED AREA BREACH' :
-                   hudState.status === 'APPROACHING_WARNING' ? '⚠️ RESTRICTED ZONE AHEAD' :
+                  {hudState.status === 'VIOLATION_INSIDE' ? 'CRITICAL RESTRICTED AREA BREACH' :
+                   hudState.status === 'APPROACHING_WARNING' ? 'RESTRICTED ZONE AHEAD' :
                    'TURN-BY-TURN ROUTING SECURE'}
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/30 font-bold">
@@ -306,7 +306,7 @@ export default function DriverHUD({
         </div>
       </div>
 
-      {/* Uber Driver Instrument Cluster (Speedometer & Controls) */}
+      {/* Driver instrument cluster */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         
         {/* Speedometer Card */}
@@ -341,7 +341,7 @@ export default function DriverHUD({
           </div>
         </div>
 
-        {/* Uber Driver Status & Online Toggle */}
+        {/* Driver status and online toggle */}
         <div className="bg-neutral-950 border border-neutral-800 rounded-3xl p-6 flex flex-col justify-between shadow-xl">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
@@ -387,7 +387,7 @@ export default function DriverHUD({
 
       </div>
 
-      {/* Uber Route Simulator & Interactive Testing Grid */}
+      {/* Route simulator and testing controls */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         
         {/* Pre-mapped Route Simulator */}
@@ -532,7 +532,7 @@ export default function DriverHUD({
                   />
                 )}
 
-                <Marker position={currentCarPos} icon={uberCarMarkerIcon} />
+                <Marker position={currentCarPos} icon={driverCarMarkerIcon} />
               </MapContainer>
             </div>
           </div>

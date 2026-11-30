@@ -25,17 +25,9 @@ export default function Header({
         {/* Top Branding & Account Row */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           
-          {/* Uber Wordmark Brand + College Tag */}
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center">
             <div className="flex items-center space-x-2">
-              <span className="text-xl sm:text-2xl font-black tracking-tighter text-white">Uber</span>
               <span className="text-lg font-bold text-neutral-300">GeoGuard</span>
-            </div>
-
-            <div className="hidden sm:flex items-center space-x-1 pl-3 border-l border-neutral-800">
-              <span className="text-[11px] font-semibold text-neutral-400">
-                SDMCET Dharwad • CSE Major Project
-              </span>
             </div>
           </div>
 
@@ -60,7 +52,7 @@ export default function Header({
                     {currentUser.full_name || currentUser.username}
                   </p>
                   <span className="text-[10px] text-neutral-400 font-mono">
-                    {currentUser.role === 'ADMIN' ? '👑 Admin' : currentUser.role === 'DRIVER' ? '🚗 Driver' : '🛡️ Security'}
+                    {currentUser.role === 'ADMIN' ? 'Admin' : currentUser.role === 'DRIVER' ? 'Driver' : 'Security'}
                   </span>
                 </div>
 
@@ -83,7 +75,7 @@ export default function Header({
           </div>
         </div>
 
-        {/* Uber Minimal Navigation Tabs */}
+        {/* Main navigation tabs */}
         <div className="flex space-x-1.5 mt-3 border-t border-neutral-800/80 pt-2.5 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setActiveTab('security')}
@@ -106,7 +98,7 @@ export default function Header({
             }`}
           >
             <Navigation className="w-3.5 h-3.5" />
-            <span>Uber Driver & Live GPS</span>
+            <span>Driver & Live GPS</span>
           </button>
 
           <button

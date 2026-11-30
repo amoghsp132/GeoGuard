@@ -47,7 +47,7 @@ export default function AuditTrail({ violations, onRefresh }) {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Uber_GeoGuard_Audit_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `GeoGuard_Audit_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -115,7 +115,7 @@ export default function AuditTrail({ violations, onRefresh }) {
         </div>
       </div>
 
-      {/* Uber Table */}
+      {/* Audit table */}
       <div className="bg-neutral-950 border border-neutral-800 rounded-3xl shadow-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-neutral-300">

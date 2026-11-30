@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 import { acknowledgeViolation, resolveViolation } from '../api';
 
-const DHARWAD_CENTER = [15.4460, 75.0110];
+const DHARWAD_CENTER = [15.4370, 75.0150];
 
-function createUberVehicleIcon(status, heading = 0) {
+function createVehicleIcon(status, heading = 0) {
   let bgColor = '#000000';
   let pulseClass = '';
   let borderColor = '#ffffff';
@@ -59,7 +59,7 @@ function createUberVehicleIcon(status, heading = 0) {
   `;
 
   return L.divIcon({
-    className: 'custom-uber-vehicle-marker',
+    className: 'custom-vehicle-marker',
     html: html,
     iconSize: [34, 34],
     iconAnchor: [17, 17],
@@ -97,7 +97,7 @@ export default function SecurityDashboard({
   return (
     <div className="space-y-4 font-sans">
       
-      {/* Top Uber Metric Cards */}
+      {/* Summary metric cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="bg-neutral-950 border border-neutral-800 rounded-3xl p-4 flex items-center justify-between shadow-xl">
           <div>
@@ -201,7 +201,7 @@ export default function SecurityDashboard({
           <div className="flex-1 w-full rounded-2xl overflow-hidden relative border border-neutral-800">
             <MapContainer
               center={DHARWAD_CENTER}
-              zoom={14}
+              zoom={13}
               scrollWheelZoom={true}
               className="w-full h-full"
             >
@@ -235,7 +235,7 @@ export default function SecurityDashboard({
               {vehicles.map(v => {
                 if (!v.current_latitude || !v.current_longitude) return null;
                 const pos = [v.current_latitude, v.current_longitude];
-                const icon = createUberVehicleIcon(v.current_status, v.current_heading || 0);
+                const icon = createVehicleIcon(v.current_status, v.current_heading || 0);
 
                 return (
                   <Marker key={v.id} position={pos} icon={icon}>
@@ -279,7 +279,7 @@ export default function SecurityDashboard({
               )}
             </MapContainer>
 
-            {/* Uber-style Map Legend */}
+            {/* Map legend */}
             <div className="absolute bottom-4 left-4 bg-black/90 backdrop-blur-md border border-neutral-800 rounded-2xl p-3 text-[11px] text-neutral-300 shadow-2xl z-[1000] space-y-1.5 font-medium">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-white"></span>

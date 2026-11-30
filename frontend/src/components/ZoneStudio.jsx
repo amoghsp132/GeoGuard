@@ -13,10 +13,10 @@ import {
 } from 'lucide-react';
 import { createZone, deleteZone, seedDemoData } from '../api';
 
-const DHARWAD_CENTER = [15.4460, 75.0110];
+const DHARWAD_CENTER = [15.4286, 75.0150];
 
 const vertexIcon = L.divIcon({
-  className: 'uber-vertex-marker',
+  className: 'zone-vertex-marker',
   html: `<div style="width: 12px; height: 12px; border-radius: 9999px; background: #ffffff; border: 2px solid #000000; box-shadow: 0 0 6px rgba(0,0,0,0.6);"></div>`,
   iconSize: [12, 12],
   iconAnchor: [6, 6]
@@ -129,7 +129,7 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
           className="bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-white text-xs font-bold px-4 py-2 rounded-full transition flex items-center gap-1.5"
         >
           <Sparkles className="w-4 h-4 text-amber-400" />
-          <span>Reload SDMCET Demo Zones</span>
+          <span>Reload Demo Zones</span>
         </button>
       </div>
 
@@ -226,7 +226,7 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. SDMCET Defense Lab Corridor"
+                  placeholder="e.g. Campus Restricted Area"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-white"

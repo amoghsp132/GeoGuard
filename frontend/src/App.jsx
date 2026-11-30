@@ -15,12 +15,23 @@ import {
   fetchPresetRoutes,
   createSecurityWebSocket,
   createDriverWebSocket,
-  playAlertTone
+  playAlertTone,
+  sendLocationPing
 } from './api';
+
+const DEMO_MODE = new URLSearchParams(window.location.search).get('demo') === '1';
+const DEMO_ADMIN = {
+  id: 1,
+  username: 'admin',
+  full_name: 'System Administrator',
+  role: 'ADMIN',
+  assigned_vehicle_number: 'KA-25-EA-1024'
+};
 
 export default function App() {
   // Navigation View: 'landing' | 'signup' | 'login' | 'dashboard'
   const [currentView, setCurrentView] = useState(() => {
+    if (DEMO_MODE) return 'dashboard';
     return localStorage.getItem('restricted_zone_user') ? 'dashboard' : 'landing';
   });
 
@@ -37,6 +48,7 @@ export default function App() {
 
   // Authentication state
   const [currentUser, setCurrentUser] = useState(() => {
+    if (DEMO_MODE) return DEMO_ADMIN;
     try {
       const saved = localStorage.getItem('restricted_zone_user');
       return saved ? JSON.parse(saved) : null;
@@ -69,7 +81,7 @@ export default function App() {
     const demoUser = {
       id: 1,
       username: 'admin',
-      full_name: 'Dr. S. B. Kulkarni (Admin)',
+      full_name: 'System Administrator',
       role: 'ADMIN',
       assigned_vehicle_number: 'KA-25-EA-1024'
     };
@@ -174,6 +186,42 @@ export default function App() {
     };
   }, [currentView, soundEnabled, currentUser]);
 
+  useEffect(() => {
+    if (!DEMO_MODE || currentView !== 'dashboard' || !wsConnected || !presetRoutes.length) return;
+
+    const route = presetRoutes.find(item => item.id === 'campus_boundary_breach');
+    if (!route) {
+      console.error('Campus boundary demo route is not available.');
+      return;
+    }
+
+    let cancelled = false;
+    const runDemo = async () => {
+      for (const waypoint of route.waypoints) {
+        if (cancelled) return;
+        try {
+          await sendLocationPing({
+            vehicle_number: route.vehicle_number,
+            latitude: waypoint.lat,
+            longitude: waypoint.lng,
+            speed: waypoint.speed,
+            heading: waypoint.heading
+          });
+        } catch (error) {
+          console.error('Campus boundary demo could not send a location update:', error);
+          return;
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 3000));
+      }
+    };
+
+    runDemo();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentView, presetRoutes, wsConnected]);
+
   // 1. Landing Page View
   if (currentView === 'landing') {
     return (
@@ -273,7 +321,7 @@ export default function App() {
       <footer className="bg-slate-900/60 border-t border-slate-800/60 py-3 mt-6 text-xs text-slate-400">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
           <p className="text-slate-400">
-            SDM College of Engineering & Technology, Dharwad • <span className="text-slate-300 font-semibold">VII Sem Major Project - I</span>
+            GeoGuard • GPS-based restricted-area monitoring
           </p>
           <div className="flex items-center space-x-3">
             <button
@@ -282,10 +330,6 @@ export default function App() {
             >
               Landing Overview
             </button>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-500 font-mono text-[11px]">
-              Guide: Dr. S. B. Kulkarni
-            </span>
           </div>
         </div>
       </footer>
