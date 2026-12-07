@@ -53,7 +53,7 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
               Sign in
             </h1>
             <p className="text-sm text-neutral-400 mt-2">
-              Security, administrator and driver accounts.
+              Administrators, security operators and field users.
             </p>
           </div>
 
@@ -109,7 +109,7 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-lime-300 hover:bg-lime-200 disabled:opacity-60 text-black font-bold text-sm py-4 rounded-full transition shadow flex items-center justify-center gap-2 mt-2"
+              className="w-full bg-lime-300 hover:bg-lime-200 disabled:opacity-60 text-black font-bold text-sm py-3 rounded-[4px] transition flex items-center justify-center gap-2 mt-2"
             >
               {loading ? (
                 <>
@@ -147,31 +147,31 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
       </div>
      </div>
 
-      <aside className="relative hidden overflow-hidden border-l border-white/[0.06] bg-neutral-950 lg:block">
-        <div className="absolute inset-0 gg-grid-bg" />
-        <div className="absolute -right-24 top-1/4 h-96 w-96 rounded-full bg-lime-300/10 blur-3xl" />
+      <aside className="relative hidden overflow-hidden lg:block" style={{ background: '#0f1f3a' }}>
+
         <div className="relative flex h-full flex-col justify-between p-12">
-          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-lime-300/25 bg-lime-300/[0.07] px-3 py-1 text-[12px] text-lime-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-lime-300 pulsing-lime" /> Operations console
+          <span className="inline-flex w-fit items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.08em]" style={{ color: '#8fa3c4' }}>
+            GeoGuard · Access &amp; Geofence Control
           </span>
           <div>
-            <h2 className="max-w-md text-3xl font-semibold leading-tight tracking-tight text-white">
-              Every vehicle, every perimeter, every alert on one live map.
+            <h2 className="max-w-md text-3xl font-semibold leading-tight tracking-tight" style={{ color: '#ffffff' }}>
+              Role-based access control for campuses and residential communities.
             </h2>
-            <ul className="mt-8 space-y-4 text-sm text-neutral-300">
+            <ul className="mt-8 space-y-4 text-sm">
               {[
-                ['Road-aware warnings', 'Distance and ETA measured along real roads.'],
-                ['Breaches in under a second', 'Live incidents with acknowledge and resolve.'],
+                ['Who may go where, and when', 'Roles, zones and time windows in one access matrix.'],
+                ['People and vehicles', 'Students, staff, residents, visitors and vehicles tracked by GPS.'],
+                ['Breaches in under a second', 'Warning on approach, live incident, audit trail.'],
                 ['Warn everyone nearby', 'Alert page, push, SMS, Wi-Fi and BLE beacons.'],
               ].map(([title, text]) => (
                 <li key={title} className="flex gap-3">
-                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-lime-300" />
-                  <span><span className="font-semibold text-white">{title}.</span> <span className="text-neutral-400">{text}</span></span>
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-[1px]" style={{ background: '#4d8ef0' }} />
+                  <span><span className="font-semibold" style={{ color: '#ffffff' }}>{title}.</span> <span style={{ color: '#b4c2d9' }}>{text}</span></span>
                 </li>
               ))}
             </ul>
           </div>
-          <p className="text-[12px] text-neutral-500">SDM College of Engineering and Technology, Dharwad · Department of CSE</p>
+          <p className="text-[12px]" style={{ color: '#7086a8' }}>SDM College of Engineering and Technology, Dharwad · Department of CSE</p>
         </div>
       </aside>
     </div>

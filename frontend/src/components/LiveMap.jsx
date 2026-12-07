@@ -21,6 +21,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  User as UserIcon,
 } from 'lucide-react';
 import BaseLayers from './map/BaseLayers';
 import { LineChart, SparkBars } from './charts/MiniCharts';
@@ -35,9 +36,9 @@ const ZONE_TYPE_LABEL = {
   GENERAL: 'General',
 };
 const STATUS = {
-  VIOLATION_INSIDE: { label: 'Inside zone', color: '#ff5a4f', text: 'text-red-400', chip: 'bg-red-500/15 text-red-300 border-red-500/30' },
-  APPROACHING_WARNING: { label: 'Approaching', color: '#f6b545', text: 'text-amber-400', chip: 'bg-amber-400/15 text-amber-300 border-amber-400/30' },
-  NORMAL: { label: 'Normal', color: '#d4ee55', text: 'text-lime-300', chip: 'bg-lime-300/10 text-lime-300 border-lime-300/25' },
+  VIOLATION_INSIDE: { label: 'Inside zone', color: '#c22a2a', text: 'text-red-400', chip: 'bg-red-500/15 text-red-300 border-red-500/30' },
+  APPROACHING_WARNING: { label: 'Approaching', color: '#d08a12', text: 'text-amber-400', chip: 'bg-amber-400/15 text-amber-300 border-amber-400/30' },
+  NORMAL: { label: 'Normal', color: '#16935f', text: 'text-emerald-400', chip: 'bg-emerald-950 text-emerald-300 border-emerald-700' },
 };
 
 function timeAgo(iso, now) {
@@ -49,11 +50,23 @@ function timeAgo(iso, now) {
   return `${Math.round(s / 86400)} d ago`;
 }
 
-function vehicleIcon(status, heading = 0, selected = false) {
+const PERSON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="#ffffff"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8z"/></svg>';
+
+function vehicleIcon(status, heading = 0, selected = false, isPerson = false) {
   const st = STATUS[status] || STATUS.NORMAL;
   const pulse = status === 'VIOLATION_INSIDE' ? 'pulsing-violation' : status === 'APPROACHING_WARNING' ? 'pulsing-warning' : '';
-  const fg = status === 'NORMAL' || !STATUS[status] ? '#030404' : '#030404';
-  const ring = selected ? `box-shadow:0 0 0 3px rgba(3,4,4,.9),0 0 0 5px ${st.color};` : 'box-shadow:0 0 0 3px rgba(3,4,4,.85);';
+  const fg = '#ffffff';
+  const ring = selected ? `box-shadow:0 0 0 2px #ffffff,0 0 0 5px ${st.color};` : 'box-shadow:0 0 0 2px #ffffff,0 1px 4px rgba(15,27,45,.45);';
+  if (isPerson) {
+    return L.divIcon({
+      className: 'custom-vehicle-marker',
+      html: `<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center">
+        <div class="${pulse}" style="position:absolute;inset:2px;border-radius:4px"></div>
+        <div style="width:22px;height:22px;border-radius:4px;background:${st.color};${ring}display:flex;align-items:center;justify-content:center">${PERSON_SVG}</div></div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
+    });
+  }
   return L.divIcon({
     className: 'custom-vehicle-marker',
     html: `<div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center">
@@ -255,7 +268,7 @@ export default function LiveMap({
 
           {activeZones.map(zone => (
             <Polygon key={zone.id} positions={zone.coordinates}
-              pathOptions={{ color: zone.color || '#d4ee55', weight: 2, dashArray: '6 6', fillColor: zone.color || '#d4ee55', fillOpacity: 0.16 }}
+              pathOptions={{ color: zone.color || '#1d5fc4', weight: 2, dashArray: '6 6', fillColor: zone.color || '#1d5fc4', fillOpacity: 0.14 }}
               eventHandlers={{ click: () => setFocus({ type: 'zone', item: zone, at: Date.now() }) }}>
               <Tooltip permanent direction="center" className="gg-zone-label">{zone.name}</Tooltip>
             </Polygon>
@@ -263,15 +276,15 @@ export default function LiveMap({
 
           {latestAlert?.route_geometry?.length >= 2 && latestAlert.status !== 'NORMAL' && (
             <Polyline positions={latestAlert.route_geometry}
-              pathOptions={{ color: latestAlert.status === 'VIOLATION_INSIDE' ? '#ff5a4f' : '#f2f3ef', weight: 3, opacity: 0.9, dashArray: '10 8', className: 'gg-route-animated' }} />
+              pathOptions={{ color: latestAlert.status === 'VIOLATION_INSIDE' ? '#c22a2a' : '#1d5fc4', weight: 3, opacity: 0.9, dashArray: '10 8', className: 'gg-route-animated' }} />
           )}
 
           {located.map(v => (
             <Marker key={v.id} position={[v.current_latitude, v.current_longitude]}
-              icon={vehicleIcon(v.current_status, v.current_heading || 0, v.id === effectiveSelectedId)}
+              icon={vehicleIcon(v.current_status, v.current_heading || 0, v.id === effectiveSelectedId, v.subject_type === 'PERSON')}
               eventHandlers={{ click: () => setSelectedId(v.id) }}>
               <Tooltip direction="top" offset={[0, -14]}>
-                <b>{v.vehicle_number}</b> · {(STATUS[v.current_status] || STATUS.NORMAL).label}
+                <b>{v.driver_name}</b> ({v.vehicle_number}){v.access_role_name ? ` · ${v.access_role_name}` : ''} · {(STATUS[v.current_status] || STATUS.NORMAL).label}
               </Tooltip>
             </Marker>
           ))}
@@ -288,7 +301,7 @@ export default function LiveMap({
                 if (pts.length) mapRef.current?.flyToBounds(L.latLngBounds(pts), { ...fitPadding(), duration: 0.8 });
               },
             },
-            { icon: Layers, label: basemap === 'satellite' ? 'Dark street map' : 'Satellite map', onClick: () => setBasemap(b => (b === 'satellite' ? 'dark' : 'satellite')) },
+            { icon: Layers, label: basemap === 'satellite' ? 'Street map' : 'Satellite map', onClick: () => setBasemap(b => (b === 'satellite' ? 'dark' : 'satellite')) },
             { icon: soundEnabled ? Volume2 : VolumeX, label: soundEnabled ? 'Mute alert sounds' : 'Unmute alert sounds', onClick: () => setSoundEnabled(!soundEnabled) },
           ].map(({ icon: Icon, label, onClick }) => (
             <button key={label} type="button" onClick={onClick} title={label} aria-label={label}
@@ -318,13 +331,13 @@ export default function LiveMap({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-white">{selected.vehicle_number}</p>
-                  <p className="text-[11px] text-neutral-400">{selected.driver_name} · {selected.vehicle_type?.toLowerCase()}</p>
+                  <p className="text-[11px] text-neutral-400">{selected.driver_name} · {selected.subject_type === 'PERSON' ? 'person' : selected.vehicle_type?.toLowerCase()}{selected.access_role_name ? ` · ${selected.access_role_name}` : ' · no role'}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${(STATUS[selected.current_status] || STATUS.NORMAL).chip}`}>
                     {(STATUS[selected.current_status] || STATUS.NORMAL).label}
                   </span>
-                  <button type="button" onClick={() => { setSelectedId(-1); setFocus(null); }} aria-label="Close vehicle details" className="text-neutral-400 hover:text-white">
+                  <button type="button" onClick={() => { setSelectedId(-1); setFocus(null); }} aria-label="Close details" className="text-neutral-400 hover:text-white">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
@@ -332,7 +345,7 @@ export default function LiveMap({
               <div className="mt-3 grid grid-cols-4 gap-3">
                 <Counter icon={Gauge} label="Speed" value={`${Number(selected.current_speed || 0).toFixed(0)} km/h`} />
                 <Counter icon={Navigation} label="Heading" value={`${Math.round(selected.current_heading || 0)}°`} />
-                <Counter icon={MapPin} label="Road dist." value={selected.distance_to_nearest_zone != null ? `${Math.round(selected.distance_to_nearest_zone)} m` : '—'} />
+                <Counter icon={MapPin} label={selected.subject_type === 'PERSON' ? 'Distance' : 'Road dist.'} value={selected.distance_to_nearest_zone != null ? `${Math.round(selected.distance_to_nearest_zone)} m` : '—'} />
                 <Counter icon={Timer} label="ETA" value={selected.eta_to_nearest_zone != null ? `${Math.round(selected.eta_to_nearest_zone)} s` : '—'} />
               </div>
               <p className="mt-2.5 text-[10.5px] text-neutral-500">Last GPS ping {timeAgo(selected.last_ping_time, now)}</p>
@@ -352,13 +365,13 @@ export default function LiveMap({
                 {c.active_incidents ?? '—'}<span className="text-sm text-neutral-500">/{c.incidents_today ?? 0}</span>
               </p>
               <p className="text-[10px] text-neutral-500">active / today</p>
-              <div className="mt-2"><SparkBars values={last12(series.violations)} labels={last12(hours)} color="#ff5a4f" unit=" breaches" /></div>
+              <div className="mt-2"><SparkBars values={last12(series.violations)} labels={last12(hours)} color="#c22a2a" unit=" breaches" /></div>
             </div>
             <div className="gg-card p-3">
-              <p className="flex items-center gap-1.5 text-[10.5px] text-neutral-400"><CheckCircle2 className="h-3 w-3" />Fleet compliance</p>
+              <p className="flex items-center gap-1.5 text-[10.5px] text-neutral-400"><CheckCircle2 className="h-3 w-3" />Compliance</p>
               <p className="mt-1 text-2xl font-semibold text-white tabular">{c.compliance_percent != null ? `${Math.round(c.compliance_percent)}%` : '—'}</p>
-              <p className="text-[10px] text-neutral-500">vehicles outside zones</p>
-              <div className="mt-2"><SparkBars values={last12(series.warnings)} labels={last12(hours)} color="#f6b545" unit=" warnings" /></div>
+              <p className="text-[10px] text-neutral-500">tracked records within their access rights</p>
+              <div className="mt-2"><SparkBars values={last12(series.warnings)} labels={last12(hours)} color="#d08a12" unit=" warnings" /></div>
             </div>
           </div>
         </Panel>
@@ -373,7 +386,7 @@ export default function LiveMap({
           </div>
           {queue.length === 0 ? (
             <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-white/10 px-3 py-4 text-xs text-neutral-400">
-              <CheckCircle2 className="h-4 w-4 text-lime-300" /> All vehicles are clear of restricted zones.
+              <CheckCircle2 className="h-4 w-4 text-lime-300" /> Everyone is within their access rights.
             </div>
           ) : (
             <ul className="space-y-1">
@@ -384,13 +397,13 @@ export default function LiveMap({
                     <button type="button" className="flex w-full items-center gap-2.5 text-left"
                       onClick={() => { setSelectedId(vehicle.id); setFocus({ type: 'vehicle', item: vehicle, at: Date.now() }); }}>
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-neutral-200">
-                        <Car className="h-4 w-4" />
+                        {vehicle.subject_type === 'PERSON' ? <UserIcon className="h-4 w-4" /> : <Car className="h-4 w-4" />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[12px] font-semibold text-white">{vehicle.vehicle_number} · {vehicle.driver_name}</span>
+                        <span className="block truncate text-[12px] font-semibold text-white">{vehicle.driver_name} · {vehicle.vehicle_number}{vehicle.access_role_name ? ` · ${vehicle.access_role_name}` : ''}</span>
                         <span className="block truncate text-[10.5px] text-neutral-400">
                           {vehicle.current_status === 'APPROACHING_WARNING'
-                            ? `Approaching · ${Math.round(vehicle.distance_to_nearest_zone || 0)} m by road`
+                            ? `Approaching · ${Math.round(vehicle.distance_to_nearest_zone || 0)} m${vehicle.subject_type === 'PERSON' ? '' : ' by road'}`
                             : `${violation ? `Inside ${violation.zone_name}` : st.label} · ${timeAgo(violation?.timestamp || vehicle.last_ping_time, now)}`}
                         </span>
                       </span>
@@ -413,14 +426,14 @@ export default function LiveMap({
           )}
         </Panel>
 
-        <Panel title="Active fleet" icon={Car}
+        <Panel title="Tracked people & vehicles" icon={Car}
           action={<span className="text-[10.5px] text-neutral-500">last 24 h</span>}>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-semibold text-white tabular">{c.tracked_vehicles ?? located.length}</span>
-            <span className="text-[11px] text-neutral-400">vehicles tracked · {c.pings_24h ?? 0} GPS pings</span>
+            <span className="text-[11px] text-neutral-400">tracked · {c.pings_24h ?? 0} location updates</span>
           </div>
           <div className="mt-1.5">
-            <LineChart values={series.active_vehicles || []} labels={hours} valueLabel="active vehicles" height={110} />
+            <LineChart values={series.active_vehicles || []} labels={hours} valueLabel="active records" height={110} />
           </div>
           <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2.5 border-t border-white/[0.06] pt-3">
             <Counter icon={AlertTriangle} label="Warnings" value={c.warnings_24h ?? 0} tone="text-amber-300" />
@@ -470,7 +483,7 @@ export default function LiveMap({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12px] font-medium text-white">{zone.name}</span>
                       <span className="block truncate text-[10.5px] text-neutral-400">
-                        {ZONE_TYPE_LABEL[zone.zone_type] || 'Zone'} · warns at {Math.round(zone.warning_threshold_meters)} m
+                        {zone.zone_type_label || ZONE_TYPE_LABEL[zone.zone_type] || 'Zone'} · warns at {Math.round(zone.warning_threshold_meters)} m
                       </span>
                     </span>
                     <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${zone.severity === 'CRITICAL' ? 'bg-red-500/15 text-red-300' : zone.severity === 'HIGH' ? 'bg-amber-400/15 text-amber-300' : 'bg-white/5 text-neutral-300'}`}>
@@ -503,7 +516,8 @@ export default function LiveMap({
             {Object.entries(STATUS).reverse().map(([key, st]) => (
               <li key={key} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: st.color }} />{st.label}</li>
             ))}
-            <li className="flex items-center gap-2"><span className="h-0 w-4 border-t-2 border-dashed border-neutral-300" />Road route to nearest boundary (OSRM)</li>
+            <li className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-[2px] border border-neutral-400" />Square marker = person · round arrow = vehicle</li>
+            <li className="flex items-center gap-2"><span className="h-0 w-4 border-t-2 border-dashed border-neutral-300" />Route to nearest barred zone (road for vehicles, walking for people)</li>
           </ul>
         </Panel>
       </div>

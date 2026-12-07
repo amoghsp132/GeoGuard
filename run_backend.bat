@@ -6,6 +6,11 @@ pushd "%~dp0backend" || exit /b 1
 set "BIND=127.0.0.1"
 if /I "%~1"=="lan" set "BIND=0.0.0.0"
 if /I "%~1"=="lan" set "GEOGUARD_LAN_MODE=1"
+rem Demo/development mode, whatever .env says (.env is for run_production.bat)
+set "GEOGUARD_ENV=development"
+set "DJANGO_ALLOWED_HOSTS=*"
+set "GEOGUARD_BEHIND_HTTPS_PROXY=false"
+set "GEOGUARD_ENABLE_DEMO_SEED=true"
 
 echo Applying database migrations...
 ..\venv\Scripts\python.exe manage.py migrate --noinput

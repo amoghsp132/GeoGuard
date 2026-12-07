@@ -239,7 +239,8 @@ class PresetRoutesAPIView(APIView):
                 ]
             }
         ]
-        return Response(routes)
+        from .access_demo import walking_routes
+        return Response(routes + walking_routes())
 
 
 class SeedDemoDataAPIView(APIView):
@@ -473,6 +474,10 @@ class SeedDemoDataAPIView(APIView):
 
         for username in ('admin', 'security', 'driver'):
             clear_login_failures(username)
+
+        # Campus role-based access demo (sub-zones, people, rules)
+        from .access_demo import seed_access_demo
+        seed_access_demo()
 
         return Response({
             "message": "Demo restricted zones, vehicles, and role accounts initialized successfully!",

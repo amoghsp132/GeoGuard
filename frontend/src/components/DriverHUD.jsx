@@ -57,7 +57,8 @@ export default function DriverHUD({
   driverAlert,
   soundEnabled,
   setSoundEnabled,
-  onLocationSent
+  onLocationSent,
+  canSimulateOthers = false,
 }) {
   const [selectedRouteId, setSelectedRouteId] = useState('campus_boundary_breach');
   const [currentStep, setCurrentStep] = useState(0);
@@ -91,6 +92,9 @@ export default function DriverHUD({
   });
 
   const activeRoute = presetRoutes.find(r => r.id === selectedRouteId) || presetRoutes[0];
+  // Staff simulate the route's own person/vehicle; field users only ever report themselves.
+  const trackedId = canSimulateOthers && activeRoute?.vehicle_number ? activeRoute.vehicle_number : selectedVehicleNumber;
+  const trackedIsPerson = canSimulateOthers && activeRoute?.subject_type === 'PERSON';
   const timerRef = useRef(null);
 
   useEffect(() => {
@@ -130,7 +134,7 @@ export default function DriverHUD({
 
     try {
       const resp = await sendLocationPing({
-        vehicle_number: selectedVehicleNumber,
+        vehicle_number: trackedId,
         latitude: lat,
         longitude: lng,
         speed: speed,
@@ -145,6 +149,7 @@ export default function DriverHUD({
           distance_to_boundary: resp.distance_to_boundary,
           eta_seconds: resp.eta_seconds,
           zone_name: resp.zone_name || prev.zone_name,
+          access_reason: resp.access_reason || '',
           alert_message: resp.alert_message,
           is_osrm_calculated: resp.is_osrm_calculated,
         }));
@@ -253,7 +258,7 @@ export default function DriverHUD({
       {/* Driver heads-up banner */}
       <div className={`rounded-3xl p-6 transition-all duration-300 shadow-2xl relative overflow-hidden ${
         hudState.status === 'VIOLATION_INSIDE' 
-          ? 'bg-red-600 text-white' 
+          ? 'bg-red-600 text-[#ffffff]' 
           : hudState.status === 'APPROACHING_WARNING'
           ? 'bg-amber-400 text-black'
           : 'bg-neutral-900 border border-neutral-800 text-white'
@@ -285,29 +290,29 @@ export default function DriverHUD({
                   ) : (
                     <>
                       <ShieldCheck className="w-3.5 h-3.5 inline text-white" />
-                      <span>TURN-BY-TURN ROUTING SECURE</span>
+                      <span>WITHIN ACCESS RIGHTS</span>
                     </>
                   )}
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/30 font-bold">
-                  {selectedVehicleNumber}
+                  {trackedId}{canSimulateOthers && activeRoute?.driver_name ? ` · ${activeRoute.driver_name}` : ''}
                 </span>
               </div>
 
-              <h2 className="text-2xl sm:text-4xl font-black tracking-tight mt-1">
+              <h2 className="text-lg sm:text-xl font-semibold tracking-tight mt-1">
                 {hudState.status === 'VIOLATION_INSIDE'
-                  ? `RESTRICTED ZONE BREACH: ${hudState.zone_name}`
+                  ? `Unauthorised entry: ${hudState.zone_name}`
                   : hudState.status === 'APPROACHING_WARNING'
-                  ? `In ${hudState.distance_to_boundary?.toFixed(0)}m, DO NOT ENTER ${hudState.zone_name}`
-                  : 'Transit Clear • Permitted Public Corridor'}
+                  ? `${hudState.distance_to_boundary?.toFixed(0)} m to ${hudState.zone_name} — no access for your role`
+                  : 'No restricted zone nearby'}
               </h2>
 
               <p className="text-xs sm:text-sm font-semibold mt-1 opacity-90">
                 {hudState.status === 'VIOLATION_INSIDE'
-                  ? 'Security control center notified. Permanent timestamped audit violation logged.'
+                  ? (hudState.access_reason || 'Security has been notified and the incident is logged.')
                   : hudState.status === 'APPROACHING_WARNING'
-                  ? `OSRM computed ETA: ${Math.round(hudState.eta_seconds || 0)}s to perimeter along road network.`
-                  : `Next sensitive perimeter: ${hudState.distance_to_boundary ? `${hudState.distance_to_boundary.toFixed(0)}m along road` : 'Far'}.`}
+                  ? (hudState.access_reason || `About ${Math.round(hudState.eta_seconds || 0)} s away.`)
+                  : `Nearest barred zone: ${hudState.distance_to_boundary ? `${hudState.distance_to_boundary.toFixed(0)} m` : 'none nearby'}.`}
               </p>
             </div>
           </div>
@@ -321,7 +326,7 @@ export default function DriverHUD({
             </button>
 
             <span className="text-xs font-mono font-bold bg-black/30 px-3 py-1 rounded-full">
-              {hudState.is_osrm_calculated ? 'OSRM 5Hz' : 'Geodesic Snap'}
+              {trackedIsPerson ? 'Walking distance' : hudState.is_osrm_calculated ? 'Road distance (OSRM)' : 'Road estimate'}
             </span>
           </div>
 
@@ -335,7 +340,7 @@ export default function DriverHUD({
         <div className="bg-neutral-950 border border-neutral-800 rounded-3xl p-6 flex flex-col items-center justify-center text-center shadow-xl">
           <p className="text-xs font-bold text-neutral-400 uppercase tracking-widest">Speed</p>
           <div className="my-2 flex items-baseline">
-            <span className="text-6xl font-black text-white tracking-tighter">
+            <span className="text-4xl font-semibold text-white tabular">
               {hudState.speed?.toFixed(0)}
             </span>
             <span className="text-sm font-bold text-neutral-400 ml-1">km/h</span>
@@ -348,9 +353,9 @@ export default function DriverHUD({
 
         {/* Road Distance & ETA to Boundary */}
         <div className="bg-neutral-950 border border-neutral-800 rounded-3xl p-6 flex flex-col items-center justify-center text-center shadow-xl">
-          <p className="text-xs font-bold text-neutral-400 uppercase tracking-widest">Distance to Perimeter</p>
+          <p className="text-xs font-bold text-neutral-400 uppercase tracking-widest">Distance to nearest barred zone</p>
           <div className="my-2 flex items-baseline">
-            <span className="text-6xl font-black text-amber-400 tracking-tighter">
+            <span className="text-4xl font-semibold text-amber-400 tabular">
               {hudState.distance_to_boundary !== null && hudState.distance_to_boundary !== undefined
                 ? hudState.distance_to_boundary.toFixed(0)
                 : '--'}
@@ -369,7 +374,7 @@ export default function DriverHUD({
             <div className="flex items-center space-x-2">
               <span className={`w-3 h-3 rounded-full ${isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-red-500'}`}></span>
               <span className="text-xs font-bold uppercase tracking-wider text-white">
-                {isOnline ? "YOU'RE ONLINE" : "YOU'RE OFFLINE"}
+                {isOnline ? 'Reporting location' : 'Not reporting'}
               </span>
             </div>
 
@@ -384,7 +389,7 @@ export default function DriverHUD({
           </div>
 
           <p className="text-xs text-neutral-400 my-2">
-            Telematics reporting active. GPS coordinates evaluated continuously against restricted polygon boundaries.
+            Each location update is checked against every zone and this record's access role.
           </p>
 
           <button
@@ -398,7 +403,7 @@ export default function DriverHUD({
             }}
             className={`w-full py-3 rounded-2xl text-xs font-bold transition flex items-center justify-center gap-2 ${
               deviceGpsActive 
-                ? 'bg-red-600 hover:bg-red-500 text-white' 
+                ? 'bg-red-600 hover:bg-red-500 text-[#ffffff]' 
                 : 'bg-lime-300 hover:bg-lime-200 text-black'
             }`}
           >
@@ -417,7 +422,7 @@ export default function DriverHUD({
           <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
             <div className="flex items-center space-x-2">
               <Car className="w-5 h-5 text-white" />
-              <h3 className="text-sm font-bold text-white">Demonstration Route Simulator</h3>
+              <h3 className="text-sm font-bold text-white">Route simulator</h3>
             </div>
             
             <select
@@ -506,7 +511,7 @@ export default function DriverHUD({
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
               <div className="flex items-center space-x-2">
                 <Crosshair className="w-4 h-4 text-white" />
-                <h3 className="text-sm font-bold text-white">Click Map to Test Geofence</h3>
+                <h3 className="text-sm font-bold text-white">Click the map to test a position</h3>
               </div>
               <span className="text-[10px] font-mono text-neutral-400">Click anywhere</span>
             </div>

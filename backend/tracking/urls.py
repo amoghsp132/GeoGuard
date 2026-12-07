@@ -23,6 +23,14 @@ from .views import (
     AdminMetricsAPIView,
     HealthAPIView,
 )
+from .views_access import (
+    AccessCheckAPIView,
+    AccessMatrixAPIView,
+    AccessRoleViewSet,
+    AreaTypeViewSet,
+    SiteSettingsAPIView,
+    ZoneAccessRuleViewSet,
+)
 from .views_alerts import (
     AgentHeartbeatAPIView,
     AlertCapabilitiesAPIView,
@@ -43,10 +51,16 @@ router = DefaultRouter()
 router.register(r'zones', RestrictedZoneViewSet, basename='zone')
 router.register(r'vehicles', VehicleViewSet, basename='vehicle')
 router.register(r'violations', ViolationLogViewSet, basename='violation')
+router.register(r'access/roles', AccessRoleViewSet, basename='access-role')
+router.register(r'access/area-types', AreaTypeViewSet, basename='area-type')
+router.register(r'access/rules', ZoneAccessRuleViewSet, basename='access-rule')
 
 urlpatterns = [
     path('health/', HealthAPIView.as_view(), name='health'),
     path('vehicles/location/', VehicleLocationUpdateAPIView.as_view(), name='vehicle-location-update'),
+    path('access/site/', SiteSettingsAPIView.as_view(), name='access-site'),
+    path('access/matrix/', AccessMatrixAPIView.as_view(), name='access-matrix'),
+    path('access/check/', AccessCheckAPIView.as_view(), name='access-check'),
     path('', include(router.urls)),
     path('dashboard/stats/', DashboardStatsAPIView.as_view(), name='dashboard-stats'),
     path('dashboard/analytics/', DashboardAnalyticsAPIView.as_view(), name='dashboard-analytics'),

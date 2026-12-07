@@ -13,6 +13,14 @@ if not exist "venv\Scripts\python.exe" (
   exit /b 1
 )
 
+rem Production needs whitenoise (serves the dashboard) and pywebpush (Web Push).
+"venv\Scripts\python.exe" -c "import whitenoise, pywebpush" >nul 2>nul
+if errorlevel 1 (
+  echo Installing missing backend requirements...
+  "venv\Scripts\python.exe" -m pip install -r "backend\requirements.txt"
+  if errorlevel 1 goto :fail
+)
+
 echo Building the dashboard...
 pushd frontend
 call npm run build
@@ -32,6 +40,7 @@ pushd backend
 "..\venv\Scripts\python.exe" manage.py collectstatic --noinput || goto :failpop
 if not exist "vapid_keys.json" "..\venv\Scripts\python.exe" manage.py generate_vapid_keys
 "..\venv\Scripts\python.exe" manage.py bootstrap_admin --if-missing || goto :failpop
+"..\venv\Scripts\python.exe" manage.py seed_access_demo --if-empty
 "..\venv\Scripts\python.exe" manage.py check --deploy
 echo.
 echo GeoGuard is running on http://%BIND%:%PORT%/  (Ctrl+C to stop)

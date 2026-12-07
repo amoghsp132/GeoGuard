@@ -11,10 +11,12 @@ export const BASEMAPS = {
     maxZoom: 19,
   },
   dark: {
-    url: import.meta.env.VITE_DARK_TILES || 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    // Key kept for compatibility. Light street map for the enterprise theme (no API key needed).
+    url: import.meta.env.VITE_DARK_TILES
+      || 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     attribution: import.meta.env.VITE_DARK_ATTRIBUTION
-      || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
-    maxZoom: 20,
+      || 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+    maxZoom: 19,
   },
   streets: {
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',

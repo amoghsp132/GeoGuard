@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MapContainer, Polygon, Marker, useMapEvents } from 'react-leaflet';
 import BaseLayers from './map/BaseLayers';
 import L from 'leaflet';
@@ -12,7 +12,7 @@ import {
   AlertTriangle,
   Sparkles
 } from 'lucide-react';
-import { createZone, deleteZone, seedDemoData } from '../api';
+import { createZone, deleteZone, seedDemoData, fetchAreaTypes } from '../api';
 
 const DHARWAD_CENTER = [15.4286, 75.0150];
 
@@ -35,6 +35,8 @@ function PolygonDrawer({ isDrawing, vertices, onAddVertex }) {
 }
 
 export default function ZoneStudio({ zones, onRefreshZones }) {
+  const [areaTypes, setAreaTypes] = useState([]);
+  useEffect(() => { fetchAreaTypes().then(t => Array.isArray(t) && setAreaTypes(t)).catch(() => {}); }, []);
   const [isDrawing, setIsDrawing] = useState(false);
   const [newVertices, setNewVertices] = useState([]);
   const [formData, setFormData] = useState({
@@ -127,10 +129,10 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
         <div>
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <Layers className="w-5 h-5 text-white" />
-            Restricted Geofence Studio
+            Zones &amp; geofences
           </h2>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Define polygon perimeters on the road network and calibrate OSRM proximity buffers.
+            Draw zone outlines, pick an area type and set the warning distance. Who may enter is set under Access control.
           </p>
         </div>
 
@@ -247,11 +249,8 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
                   onChange={(e) => setFormData({ ...formData, zone_type: e.target.value })}
                   className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-3 py-2.5 text-xs focus:outline-none focus:border-white"
                 >
-                  <option value="CANTONMENT">Cantonment / Military Zone</option>
-                  <option value="DISASTER_AREA">Disaster Hit Area</option>
-                  <option value="VIP_CORRIDOR">VIP Movement Corridor</option>
-                  <option value="CAMPUS_RESTRICTED">Campus Restricted Zone</option>
-                  <option value="GENERAL">General Restricted Zone</option>
+                  {areaTypes.length === 0 && <option value="GENERAL">General restricted zone</option>}
+                  {areaTypes.map(t => <option key={t.code} value={t.code}>{t.name}</option>)}
                 </select>
               </div>
 
@@ -293,8 +292,8 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
                       </button>
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-neutral-400 mt-2 font-mono">
-                      <span>{zone.zone_type}</span>
-                      <span>Buffer: <strong className="text-amber-400">{zone.warning_threshold_meters}m</strong></span>
+                      <span>{zone.zone_type_label || zone.zone_type}{zone.access_summary ? ` · ${zone.access_summary.length} role rule${zone.access_summary.length === 1 ? '' : 's'}` : ''}</span>
+                      <span>Warns at <strong className="text-amber-400">{zone.warning_threshold_meters} m</strong></span>
                     </div>
                   </div>
                 ))}

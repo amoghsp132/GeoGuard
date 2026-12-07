@@ -250,7 +250,7 @@ def start_broadcast(*, zone=None, title='', message='', level='', channels=('web
             created_by=created_by,
             expires_at=expires_at,
         )
-        short = 'KEEP OUT' if trigger != 'AUTO_VIOLATION' else 'VEHICLE ALERT'
+        short = 'KEEP OUT' if trigger != 'AUTO_VIOLATION' else 'UNAUTH ENTRY'
         broadcast.ble_payload_hex = text.build_ble_payload(broadcast.id, broadcast.zone_id, level, short)
 
         results = {'web': {'state': 'published'}}

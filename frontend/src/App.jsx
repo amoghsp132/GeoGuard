@@ -9,6 +9,9 @@ import ZoneStudio from './components/ZoneStudio';
 import AuditTrail from './components/AuditTrail';
 import AdminPanel from './components/AdminPanel';
 import BroadcastConsole from './components/BroadcastConsole';
+import Sidebar from './components/Sidebar';
+import AccessControl from './components/AccessControl';
+import Registry from './components/Registry';
 import {
   fetchStats,
   fetchZones,
@@ -22,6 +25,7 @@ import {
   getStoredUser,
   logoutUser,
   fetchMe,
+  fetchSiteSettings,
 } from './api';
 
 // ?demo=1 (used by start_system.bat) only auto-runs the campus simulation.
@@ -79,7 +83,7 @@ export default function App() {
   // Navigation View: 'landing' | 'signup' | 'login' | 'dashboard'
   const [currentView, setCurrentView] = useState(() => {
     if (getStoredUser()) return 'dashboard';
-    return DEMO_MODE ? 'login' : 'landing';
+    return 'login';
   });
   const [authNotice, setAuthNotice] = useState('');
 
@@ -99,6 +103,7 @@ export default function App() {
   const [broadcastEvent, setBroadcastEvent] = useState(null);
   const [focusTarget, setFocusTarget] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [siteName, setSiteName] = useState('');
   const soundRef = useRef(soundEnabled);
   const demoStartedRef = useRef(false);
 
@@ -115,7 +120,7 @@ export default function App() {
     setCurrentUser(null);
     setWsConnected(false);
     setAuthNotice(notice);
-    setCurrentView(notice ? 'login' : 'landing');
+    setCurrentView('login');
   }, []);
 
   const handleLogout = async () => {
@@ -139,6 +144,11 @@ export default function App() {
       }
     }).catch(() => {});
   }, [currentView, userName]);
+
+  useEffect(() => {
+    if (currentView !== 'dashboard' || !STAFF_ROLES.includes(userRole)) return;
+    fetchSiteSettings().then(s => setSiteName(s?.site_name || '')).catch(() => {});
+  }, [currentView, userRole]);
 
   // Reload all data the current role may see
   const loadAllData = useCallback(async () => {
@@ -186,6 +196,8 @@ export default function App() {
             id: update.vehicle_id,
             vehicle_number: update.vehicle_number,
             driver_name: update.driver_name,
+            subject_type: update.subject_type,
+            access_role_name: update.access_role,
             current_latitude: update.latitude,
             current_longitude: update.longitude,
             current_speed: update.speed,
@@ -315,95 +327,101 @@ export default function App() {
   // 4. Dashboard
   const fullBleed = visibleTab === 'security' && isStaff;
   return (
-    <div className="min-h-screen bg-black text-neutral-100 flex flex-col font-sans selection:bg-lime-300 selection:text-black">
-      <Header
+    <div className="flex min-h-screen bg-black font-sans text-neutral-100">
+      <Sidebar
+        role={userRole}
         activeTab={visibleTab}
         setActiveTab={setActiveTab}
-        wsConnected={wsConnected}
-        stats={stats}
-        currentUser={currentUser}
-        vehicles={vehicles}
-        zones={zones}
-        onSearchSelect={(result) => {
-          setActiveTab('security');
-          setFocusTarget({ ...result, at: Date.now() });
-        }}
-        onUserUpdated={(user) => setCurrentUser(prev => ({ ...prev, ...user }))}
-        onLogout={handleLogout}
+        activeIncidents={stats?.active_violations ?? 0}
+        siteName={siteName}
       />
-
-      {fullBleed ? (
-        <LiveMap
-          zones={zones}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Header
+          activeTab={visibleTab}
+          setActiveTab={setActiveTab}
+          wsConnected={wsConnected}
+          stats={stats}
+          currentUser={currentUser}
           vehicles={vehicles}
-          violations={violations}
-          latestAlert={latestAlert}
-          soundEnabled={soundEnabled}
-          setSoundEnabled={setSoundEnabled}
-          onRefresh={loadAllData}
-          focusTarget={focusTarget}
-          broadcastEvent={broadcastEvent}
+          zones={zones}
+          siteName={siteName}
+          onSearchSelect={(result) => {
+            setActiveTab('security');
+            setFocusTarget({ ...result, at: Date.now() });
+          }}
+          onUserUpdated={(user) => setCurrentUser(prev => ({ ...prev, ...user }))}
+          onLogout={handleLogout}
         />
-      ) : (
-        <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 gg-fade-up">
-          {visibleTab === 'driver' && (
-            <DriverHUD
-              presetRoutes={presetRoutes}
-              zones={zones}
-              selectedVehicleNumber={hudVehicle}
-              driverAlert={driverAlert}
-              soundEnabled={soundEnabled}
-              setSoundEnabled={setSoundEnabled}
-              onLocationSent={(res) => {
-                if (res && res.status !== 'NORMAL') {
-                  setLatestAlert(res);
-                }
-                loadAllData();
-              }}
-            />
-          )}
 
-          {visibleTab === 'zones' && isStaff && (
-            <ZoneStudio
-              zones={zones}
-              onRefreshZones={loadAllData}
-            />
-          )}
+        {fullBleed ? (
+          <LiveMap
+            zones={zones}
+            vehicles={vehicles}
+            violations={violations}
+            latestAlert={latestAlert}
+            soundEnabled={soundEnabled}
+            setSoundEnabled={setSoundEnabled}
+            onRefresh={loadAllData}
+            focusTarget={focusTarget}
+            broadcastEvent={broadcastEvent}
+          />
+        ) : (
+          <main className="w-full flex-1 p-4 sm:p-6">
+            {visibleTab === 'driver' && (
+              <DriverHUD
+                presetRoutes={presetRoutes}
+                zones={zones}
+                selectedVehicleNumber={hudVehicle}
+                driverAlert={driverAlert}
+                soundEnabled={soundEnabled}
+                setSoundEnabled={setSoundEnabled}
+                canSimulateOthers={isStaff}
+                onLocationSent={(res) => {
+                  if (res && res.status !== 'NORMAL') {
+                    setLatestAlert(res);
+                  }
+                  loadAllData();
+                }}
+              />
+            )}
 
-          {visibleTab === 'alerts' && isStaff && (
-            <BroadcastConsole
-              currentUser={currentUser}
-              zones={zones}
-              broadcastEvent={broadcastEvent}
-            />
-          )}
+            {visibleTab === 'zones' && isStaff && (
+              <ZoneStudio zones={zones} onRefreshZones={loadAllData} />
+            )}
 
-          {visibleTab === 'audit' && isStaff && (
-            <AuditTrail
-              violations={violations}
-              onRefresh={loadAllData}
-            />
-          )}
+            {visibleTab === 'access' && isStaff && (
+              <AccessControl currentUser={currentUser} />
+            )}
 
-          {visibleTab === 'admin' && currentUser?.role === 'ADMIN' && (
-            <AdminPanel currentUser={currentUser} />
-          )}
-        </main>
-      )}
+            {visibleTab === 'registry' && isStaff && (
+              <Registry vehicles={vehicles} currentUser={currentUser} onChanged={loadAllData} />
+            )}
 
-      {!fullBleed && (
-        <footer className="border-t border-white/[0.06] py-3 mt-6 text-[11px] text-neutral-500">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-            <p>GeoGuard · GPS-based restricted-area monitoring</p>
-            <button
-              onClick={() => setCurrentView('landing')}
-              className="hover:text-white underline underline-offset-2"
-            >
-              Public site
-            </button>
-          </div>
-        </footer>
-      )}
+            {visibleTab === 'alerts' && isStaff && (
+              <BroadcastConsole currentUser={currentUser} zones={zones} broadcastEvent={broadcastEvent} />
+            )}
+
+            {visibleTab === 'audit' && isStaff && (
+              <AuditTrail violations={violations} onRefresh={loadAllData} />
+            )}
+
+            {visibleTab === 'admin' && currentUser?.role === 'ADMIN' && (
+              <AdminPanel currentUser={currentUser} />
+            )}
+          </main>
+        )}
+
+        {!fullBleed && (
+          <footer className="border-t border-neutral-800 bg-neutral-950 px-6 py-2.5 text-[11px] text-neutral-500">
+            <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
+              <p>GeoGuard · Role-based geofence access control · {siteName || 'SDMCET Dharwad'}</p>
+              <button type="button" onClick={() => setCurrentView('landing')} className="underline underline-offset-2 hover:text-white">
+                Public information page
+              </button>
+            </div>
+          </footer>
+        )}
+      </div>
     </div>
   );
 }

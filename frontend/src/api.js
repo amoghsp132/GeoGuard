@@ -294,3 +294,20 @@ export const fetchAdminAuditLogs = (statusFilter = '', limit = 50, offset = 0) =
   return apiFetch(url);
 };
 export const fetchAdminMetrics = () => apiFetch('/admin/metrics/');
+
+// Access control (roles, area types, zone rules)
+export const fetchSiteSettings = () => apiFetch('/access/site/');
+export const updateSiteSettings = (data) => apiFetch('/access/site/', { method: 'PUT', body: data });
+export const fetchAccessRoles = (activeOnly = false) => apiFetch(`/access/roles/${activeOnly ? '?active=1' : ''}`);
+export const createAccessRole = (data) => apiFetch('/access/roles/', { method: 'POST', body: data });
+export const updateAccessRole = (id, data) => apiFetch(`/access/roles/${id}/`, { method: 'PATCH', body: data });
+export const deleteAccessRole = (id) => apiFetch(`/access/roles/${id}/`, { method: 'DELETE' });
+export const fetchAreaTypes = () => apiFetch('/access/area-types/');
+export const createAreaType = (data) => apiFetch('/access/area-types/', { method: 'POST', body: data });
+export const deleteAreaType = (id) => apiFetch(`/access/area-types/${id}/`, { method: 'DELETE' });
+export const fetchAccessMatrix = () => apiFetch('/access/matrix/');
+export const saveZoneAccess = (zone, rules) => apiFetch('/access/matrix/', { method: 'PUT', body: { zone, rules } });
+export const checkSubjectAccess = (subject) => apiFetch(`/access/check/?subject=${encodeURIComponent(subject)}`);
+export const createSubject = (data) => apiFetch('/vehicles/', { method: 'POST', body: data });
+export const updateSubject = (id, data) => apiFetch(`/vehicles/${id}/`, { method: 'PATCH', body: data });
+export const deleteSubject = (id) => apiFetch(`/vehicles/${id}/`, { method: 'DELETE' });

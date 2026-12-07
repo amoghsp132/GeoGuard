@@ -18,7 +18,8 @@ export default function AuditTrail({ violations, onRefresh }) {
     const matchesSearch = 
       (v.vehicle_number || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (v.zone_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (v.driver_name || '').toLowerCase().includes(searchTerm.toLowerCase());
+      (v.driver_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (v.access_role_name || '').toLowerCase().includes(searchTerm.toLowerCase());
     
     const matchesStatus = statusFilter === 'ALL' || v.status === statusFilter;
     return matchesSearch && matchesStatus;
@@ -30,12 +31,14 @@ export default function AuditTrail({ violations, onRefresh }) {
       return;
     }
 
-    const headers = ['Incident ID', 'Timestamp', 'Vehicle Number', 'Driver Name', 'Zone Name', 'Zone Category', 'Speed (km/h)', 'Status', 'Security Notes'];
+    const headers = ['Incident ID', 'Timestamp', 'ID', 'Name', 'Type', 'Access role', 'Zone Name', 'Zone Category', 'Reason', 'Speed (km/h)', 'Status', 'Security Notes'];
     const rows = filtered.map(v => [
       v.id,
       new Date(v.timestamp).toLocaleString(),
       `"${v.vehicle_number}"`,
       `"${v.driver_name || ''}"`,
+      `"${v.subject_type === 'PERSON' ? 'Person' : 'Vehicle'}"`,
+      `"${v.access_role_name || ''}"`,
       `"${v.zone_name}"`,
       `"${v.zone_type}"`,
       v.speed ? v.speed.toFixed(1) : '0.0',
@@ -103,7 +106,7 @@ export default function AuditTrail({ violations, onRefresh }) {
           <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-neutral-500" />
           <input
             type="text"
-            placeholder="Search by Vehicle Number, Driver, or Zone..."
+            placeholder="Search by ID, name, role or zone"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full bg-neutral-900 border border-neutral-800 text-white text-xs rounded-2xl pl-10 pr-4 py-3 focus:outline-none focus:border-white placeholder:text-neutral-600 font-medium"
@@ -133,8 +136,8 @@ export default function AuditTrail({ violations, onRefresh }) {
               <tr>
                 <th className="py-3.5 px-5">ID</th>
                 <th className="py-3.5 px-5">Timestamp</th>
-                <th className="py-3.5 px-5">Vehicle & Driver</th>
-                <th className="py-3.5 px-5">Restricted Zone</th>
+                <th className="py-3.5 px-5">Person / vehicle</th>
+                <th className="py-3.5 px-5">Zone &amp; reason</th>
                 <th className="py-3.5 px-5">Speed</th>
                 <th className="py-3.5 px-5">Status</th>
                 <th className="py-3.5 px-5 text-right">Action</th>
@@ -156,15 +159,18 @@ export default function AuditTrail({ violations, onRefresh }) {
                     </td>
                     <td className="py-4 px-5">
                       <div className="font-bold text-white">{item.vehicle_number}</div>
-                      <div className="text-[11px] text-neutral-400">{item.driver_name}</div>
+                      <div className="text-[11px] text-neutral-400">{item.driver_name}{item.access_role_name ? ` · ${item.access_role_name}` : ''}</div>
                     </td>
-                    <td className="py-4 px-5 font-semibold text-white">{item.zone_name}</td>
+                    <td className="py-4 px-5">
+                      <div className="font-semibold text-white">{item.zone_name}</div>
+                      {item.access_reason && <div className="max-w-[320px] text-[11px] text-neutral-400">{item.access_reason}</div>}
+                    </td>
                     <td className="py-4 px-5 font-mono">{item.speed?.toFixed(1)} km/h</td>
                     <td className="py-4 px-5">
                       <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                        item.status === 'ACTIVE' ? 'bg-red-600 text-white' :
-                        item.status === 'ACKNOWLEDGED' ? 'bg-amber-400 text-black' :
-                        'bg-neutral-800 text-emerald-400'
+                        item.status === 'ACTIVE' ? 'bg-red-900 text-red-300' :
+                        item.status === 'ACKNOWLEDGED' ? 'bg-amber-900 text-amber-300' :
+                        'bg-emerald-900 text-emerald-300'
                       }`}>
                         {item.status}
                       </span>

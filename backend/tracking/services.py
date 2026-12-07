@@ -11,6 +11,7 @@ from shapely.ops import nearest_points
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 
+from .access import access_now, decide, load_rules_for_role
 from .models import RestrictedZone, Vehicle, VehicleTelemetry, ViolationLog, ProximityWarningLog
 
 logger = logging.getLogger(__name__)
@@ -128,6 +129,15 @@ def _road_estimate(from_lat, from_lng, to_lat, to_lng):
     return road_estimate, time_estimate, [[from_lat, from_lng], [to_lat, to_lng]], False
 
 
+WALKING_SPEED_MPS = 1.4
+
+
+def walking_estimate(from_lat, from_lng, to_lat, to_lng):
+    """People on foot: straight-line distance and walking time (no road routing)."""
+    distance = round(haversine_distance(from_lat, from_lng, to_lat, to_lng), 1)
+    return distance, round(distance / WALKING_SPEED_MPS, 1), [[from_lat, from_lng], [to_lat, to_lng]], False
+
+
 def query_osrm_road_distance(from_lat, from_lng, to_lat, to_lng):
     """
     Queries the OSRM Routing Engine for actual road-network driving distance (meters),
@@ -197,13 +207,23 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         )
 
     active_zones = list(RestrictedZone.objects.filter(is_active=True))
-    
+    role = vehicle.access_role
+    rules_by_zone = load_rules_for_role(role)
+    now = access_now()
+    decisions = {zone.id: decide(vehicle, zone, rules_by_zone, now) for zone in active_zones}
+    # Zones this subject may not be in right now (role not granted, or outside its hours)
+    restricted_zones = [zone for zone in active_zones if not decisions[zone.id].allowed]
+    is_person = vehicle.subject_type == 'PERSON'
+
     violated_zone = None
-    # 1. Point-in-polygon check: is vehicle inside a restricted zone?
+    authorized_zones = []
+    # 1. Point-in-polygon check against every active zone
     for zone in active_zones:
         if is_point_inside_polygon(latitude, longitude, zone.coordinates):
-            violated_zone = zone
-            break
+            if decisions[zone.id].allowed:
+                authorized_zones.append(zone)
+            elif violated_zone is None:
+                violated_zone = zone
 
     channel_layer = get_channel_layer()
     new_violation = None
@@ -211,6 +231,10 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         'vehicle_id': vehicle.id,
         'vehicle_number': vehicle.vehicle_number,
         'driver_name': vehicle.driver_name,
+        'subject_type': vehicle.subject_type,
+        'access_role': role.name if role else None,
+        'access_role_code': role.code if role else None,
+        'authorized_zones': [z.name for z in authorized_zones],
         'latitude': latitude,
         'longitude': longitude,
         'speed': speed,
@@ -236,6 +260,8 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
             status='ACTIVE'
         ).first()
 
+        decision = decisions[violated_zone.id]
+        subject_label = 'Person' if is_person else 'Vehicle'
         if not recent_violation:
             new_violation = violation_record = ViolationLog.objects.create(
                 vehicle=vehicle,
@@ -244,7 +270,10 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
                 longitude=longitude,
                 speed=speed,
                 status='ACTIVE',
-                security_notes=f"Vehicle entered {violated_zone.name} ({violated_zone.get_zone_type_display()}) at {speed:.1f} km/h"
+                access_role_name=role.name if role else '',
+                access_reason=decision.reason[:255],
+                security_notes=(f"{subject_label} {vehicle.driver_name} ({vehicle.vehicle_number}) entered "
+                                f"{violated_zone.name} ({violated_zone.get_zone_type_display()}). {decision.reason}.")
             )
         else:
             violation_record = recent_violation
@@ -253,7 +282,8 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
             violation_record.speed = speed
             violation_record.save()
 
-        alert_msg = f"CRITICAL: Vehicle {vehicle.vehicle_number} has entered {violated_zone.name}!"
+        alert_msg = (f"CRITICAL: {subject_label} {vehicle.driver_name} ({vehicle.vehicle_number}) "
+                     f"entered {violated_zone.name}. {decision.reason}.")
         result_data.update({
             'status': 'VIOLATION_INSIDE',
             'violation_id': violation_record.id,
@@ -261,13 +291,14 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
             'zone_name': violated_zone.name,
             'zone_type': violated_zone.get_zone_type_display(),
             'severity': violated_zone.severity,
+            'access_reason': decision.reason,
             'distance_to_boundary': 0.0,
             'eta_seconds': 0.0,
             'alert_message': alert_msg,
         })
 
-    elif active_zones:
-        # Vehicle is NOT inside any restricted zone.
+    elif restricted_zones:
+        # Subject is NOT inside any zone it is barred from.
         # Compute road-network distance to the nearest zone boundary using OSRM
         nearest_zone = None
         min_road_distance = float('inf')
@@ -275,11 +306,18 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         best_geometry = []
         is_osrm = False
 
-        for zone in active_zones:
+        for zone in restricted_zones:
             bound_lat, bound_lng = find_nearest_boundary_point(latitude, longitude, zone.coordinates)
-            road_dist, eta, geom, from_osrm = query_osrm_road_distance(latitude, longitude, bound_lat, bound_lng)
+            if is_person:
+                road_dist, eta, geom, from_osrm = walking_estimate(latitude, longitude, bound_lat, bound_lng)
+            else:
+                road_dist, eta, geom, from_osrm = query_osrm_road_distance(latitude, longitude, bound_lat, bound_lng)
             
-            if road_dist < min_road_distance:
+            # Prefer zones inside their own warning distance, then the nearest one.
+            in_range = road_dist <= zone.warning_threshold_meters
+            best_in_range = (nearest_zone is not None
+                             and min_road_distance <= nearest_zone.warning_threshold_meters)
+            if (in_range and not best_in_range) or (in_range == best_in_range and road_dist < min_road_distance):
                 min_road_distance = road_dist
                 min_eta = eta
                 best_geometry = geom
@@ -295,9 +333,11 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
 
         if min_road_distance <= threshold:
             vehicle.current_status = 'APPROACHING_WARNING'
+            near_decision = decisions[nearest_zone.id]
             alert_msg = (
                 f"WARNING: Approaching {nearest_zone.name}! "
-                f"Distance: {min_road_distance:.0f}m along road network. ETA: {int(min_eta)}s."
+                f"Distance: {min_road_distance:.0f}m {'walking' if is_person else 'along road network'}. "
+                f"ETA: {int(min_eta)}s. {near_decision.reason}."
             )
             # Log proximity warning
             ProximityWarningLog.objects.create(
@@ -315,6 +355,7 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
                 'distance_to_boundary': min_road_distance,
                 'eta_seconds': min_eta,
                 'threshold_meters': threshold,
+                'access_reason': near_decision.reason,
                 'is_osrm_calculated': is_osrm,
                 'route_geometry': best_geometry,
                 'alert_message': alert_msg,
@@ -332,7 +373,7 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
                 'alert_message': None,
             })
     else:
-        # No active restricted zones defined
+        # No zone is closed to this subject right now
         vehicle.current_status = 'NORMAL'
         vehicle.nearest_zone = None
         vehicle.distance_to_nearest_zone = None

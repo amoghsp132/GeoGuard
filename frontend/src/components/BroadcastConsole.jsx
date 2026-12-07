@@ -50,7 +50,7 @@ const LEVEL_STYLE = {
   INFO: 'bg-sky-950/60 border-sky-700 text-sky-100',
 };
 const LEVEL_BADGE = {
-  CRITICAL: 'bg-red-600 text-white',
+  CRITICAL: 'bg-red-600 text-[#ffffff]',
   WARNING: 'bg-amber-400 text-black',
   INFO: 'bg-sky-500 text-black',
 };
@@ -775,7 +775,7 @@ export default function BroadcastConsole({ currentUser, zones = [], broadcastEve
           {notice && <p className="text-xs text-emerald-300 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" /> {notice}</p>}
 
           <button type="submit" disabled={sending}
-            className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white font-black text-sm py-3 rounded-xl inline-flex items-center justify-center gap-2">
+            className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-60 text-[#ffffff] font-black text-sm py-3 rounded-xl inline-flex items-center justify-center gap-2">
             {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
             Broadcast alert
           </button>

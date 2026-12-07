@@ -57,7 +57,7 @@ def clean_line(text, max_len):
 
 def default_title(zone, trigger='MANUAL'):
     if trigger == 'AUTO_VIOLATION':
-        return 'Unauthorised vehicle in restricted area'
+        return 'Unauthorised entry into restricted area'
     if zone is None:
         return 'Restricted area alert'
     return clean_line(f'Keep out: {zone.name}', TITLE_MAX)
@@ -67,8 +67,8 @@ def default_message(zone, trigger='MANUAL'):
     place = zone.name if zone is not None else 'the restricted area'
     if trigger == 'AUTO_VIOLATION':
         return clean_line(
-            f'A vehicle has entered {place} without authorisation. Stay clear of moving vehicles '
-            f'in and around the area and follow instructions from security staff.',
+            f'An unauthorised person or vehicle has entered {place}. Stay clear of the area '
+            f'and follow instructions from security staff.',
             MESSAGE_MAX,
         )
     kind = ZONE_TYPE_HINTS.get(getattr(zone, 'zone_type', 'GENERAL'), 'Restricted area')
@@ -101,7 +101,7 @@ def _fit_words(prefix, name):
 def default_ssid(zone, level='WARNING', trigger='MANUAL'):
     fallback = 'RESTRICTED ZONE AHEAD - KEEP OUT'
     if trigger == 'AUTO_VIOLATION':
-        return 'ALERT: VEHICLE IN RESTRICTED AREA'[:SSID_MAX_BYTES].strip()
+        return 'ALERT: UNAUTHORISED ENTRY'[:SSID_MAX_BYTES].strip()
     if zone is None:
         return fallback
     prefixes = ['NO ENTRY - ', 'KEEP OUT: '] if level == 'CRITICAL' else ['RESTRICTED: ', 'KEEP OUT: ']

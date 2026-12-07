@@ -7,7 +7,7 @@ class UserProfile(models.Model):
     ROLE_CHOICES = [
         ('ADMIN', 'System Administrator'),
         ('SECURITY', 'Security Personnel'),
-        ('DRIVER', 'Vehicle Driver'),
+        ('DRIVER', 'Tracked User / Driver'),
     ]
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
@@ -72,7 +72,8 @@ class RestrictedZone(models.Model):
 
     name = models.CharField(max_length=150)
     description = models.TextField(blank=True, default='')
-    zone_type = models.CharField(max_length=30, choices=ZONE_TYPE_CHOICES, default='GENERAL')
+    # Code of an AreaType (built-in or custom). ZONE_TYPE_CHOICES are the original built-ins.
+    zone_type = models.CharField(max_length=40, default='GENERAL')
     severity = models.CharField(max_length=20, choices=SEVERITY_CHOICES, default='HIGH')
     
     # Stored as [[lat, lng], [lat, lng], ...] representing the closed polygon boundary
@@ -90,11 +91,27 @@ class RestrictedZone(models.Model):
     class Meta:
         ordering = ['-created_at']
 
+    def get_zone_type_display(self):
+        label = AreaType.objects.filter(code=self.zone_type).values_list('name', flat=True).first()
+        if label:
+            return label
+        return dict(self.ZONE_TYPE_CHOICES).get(self.zone_type, self.zone_type)
+
     def __str__(self):
         return f"{self.name} ({self.get_zone_type_display()})"
 
 
 class Vehicle(models.Model):
+    """A tracked subject: a person (badge/ID card holder) or a vehicle.
+
+    The table keeps its historical name; vehicle_number is the tracking ID
+    (badge number or registration plate) and driver_name the person's name.
+    """
+    SUBJECT_TYPE_CHOICES = [
+        ('PERSON', 'Person'),
+        ('VEHICLE', 'Vehicle'),
+    ]
+
     STATUS_CHOICES = [
         ('NORMAL', 'Normal Operation'),
         ('APPROACHING_WARNING', 'Approaching Restricted Zone Warning'),
@@ -114,6 +131,11 @@ class Vehicle(models.Model):
     driver_name = models.CharField(max_length=100)
     driver_phone = models.CharField(max_length=20, blank=True, default='')
     vehicle_type = models.CharField(max_length=30, choices=VEHICLE_TYPE_CHOICES, default='CAR')
+    subject_type = models.CharField(max_length=10, choices=SUBJECT_TYPE_CHOICES, default='VEHICLE')
+    access_role = models.ForeignKey('AccessRole', on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='subjects')
+    organisation_unit = models.CharField(max_length=100, blank=True, default='',
+                                         help_text='Department, flat/tower or company')
     
     current_latitude = models.FloatField(null=True, blank=True)
     current_longitude = models.FloatField(null=True, blank=True)
@@ -164,6 +186,9 @@ class ViolationLog(models.Model):
     longitude = models.FloatField()
     speed = models.FloatField(default=0.0)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='ACTIVE')
+    # Snapshot of why entry was refused (role not permitted / outside hours)
+    access_role_name = models.CharField(max_length=80, blank=True, default='')
+    access_reason = models.CharField(max_length=255, blank=True, default='')
     security_notes = models.TextField(blank=True, default='')
     timestamp = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
@@ -385,3 +410,92 @@ class PublicPushSubscription(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+
+# ---------------------------------------------------------------------------
+# Role-based access control for zones
+# ---------------------------------------------------------------------------
+
+ROLE_SET_CHOICES = [
+    ('COMMON', 'All sites'),
+    ('CAMPUS', 'Campus'),
+    ('RESIDENTIAL', 'Residential'),
+    ('CUSTOM', 'Custom'),
+]
+
+
+class SiteSettings(models.Model):
+    """Single row: which kind of site this deployment protects."""
+    SITE_TYPE_CHOICES = [
+        ('CAMPUS', 'Campus / institution'),
+        ('RESIDENTIAL', 'Residential community'),
+        ('MIXED', 'Campus and residential'),
+        ('CUSTOM', 'Custom roles only'),
+    ]
+    site_name = models.CharField(max_length=150, default='SDM College of Engineering and Technology')
+    site_type = models.CharField(max_length=20, choices=SITE_TYPE_CHOICES, default='CAMPUS')
+    deny_by_default = models.BooleanField(
+        default=True, help_text='A zone with no rule for a role is closed to that role.')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def active_role_sets(self):
+        sets = {'COMMON', 'CUSTOM'}
+        if self.site_type in ('CAMPUS', 'MIXED'):
+            sets.add('CAMPUS')
+        if self.site_type in ('RESIDENTIAL', 'MIXED'):
+            sets.add('RESIDENTIAL')
+        return sets
+
+
+class AccessRole(models.Model):
+    code = models.SlugField(max_length=40, unique=True)
+    name = models.CharField(max_length=80)
+    role_set = models.CharField(max_length=20, choices=ROLE_SET_CHOICES, default='CUSTOM')
+    description = models.CharField(max_length=255, blank=True, default='')
+    color = models.CharField(max_length=20, default='#2563eb')
+    is_builtin = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['role_set', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class AreaType(models.Model):
+    code = models.SlugField(max_length=40, unique=True)
+    name = models.CharField(max_length=80)
+    category = models.CharField(max_length=20, choices=ROLE_SET_CHOICES, default='CUSTOM')
+    description = models.CharField(max_length=255, blank=True, default='')
+    is_builtin = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['category', 'name']
+
+    def __str__(self):
+        return self.name
+
+
+class ZoneAccessRule(models.Model):
+    """Grants one role entry to one zone, optionally only on some days/hours."""
+    zone = models.ForeignKey(RestrictedZone, on_delete=models.CASCADE, related_name='access_rules')
+    role = models.ForeignKey(AccessRole, on_delete=models.CASCADE, related_name='zone_rules')
+    # Local time window; both empty = all day. end < start = overnight window.
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    # Weekdays allowed, Monday=0 ... Sunday=6, e.g. "01234". Empty = every day.
+    days = models.CharField(max_length=7, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('zone', 'role')
+        ordering = ['zone_id', 'role__name']
+
+    def __str__(self):
+        return f"{self.role} -> {self.zone}"

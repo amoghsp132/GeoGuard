@@ -14,17 +14,21 @@ import {
   Settings,
   Shield,
   UserCheck,
+  KeyRound,
+  Users,
 } from 'lucide-react';
 import { updateMe } from '../api';
 import BrandMark from './BrandMark';
 
 const TABS = [
-  { id: 'security', label: 'Live Map', icon: MapIcon, staff: true },
-  { id: 'driver', label: 'Driver', icon: Navigation },
-  { id: 'zones', label: 'Geofences', icon: MapPin, staff: true },
-  { id: 'alerts', label: 'Bystander Alerts', icon: Radio, staff: true },
+  { id: 'security', label: 'Live operations', icon: MapIcon, staff: true },
   { id: 'audit', label: 'Incidents', icon: FileText, staff: true },
-  { id: 'admin', label: 'Admin', icon: Settings, admin: true },
+  { id: 'zones', label: 'Zones', icon: MapPin, staff: true },
+  { id: 'access', label: 'Access control', icon: KeyRound, staff: true },
+  { id: 'registry', label: 'People & vehicles', icon: Users, staff: true },
+  { id: 'alerts', label: 'Bystander alerts', icon: Radio, staff: true },
+  { id: 'driver', label: 'Field tracker', icon: Navigation },
+  { id: 'admin', label: 'Users & audit', icon: Settings, admin: true },
 ];
 
 function initials(name) {
@@ -42,6 +46,7 @@ export default function Header({
   onSearchSelect,
   onLogout,
   onUserUpdated,
+  siteName = '',
 }) {
   const [savingSms, setSavingSms] = useState(false);
   const [query, setQuery] = useState('');
@@ -61,11 +66,11 @@ export default function Header({
     const v = vehicles
       .filter(x => `${x.vehicle_number} ${x.driver_name || ''}`.toLowerCase().includes(q))
       .slice(0, 5)
-      .map(item => ({ type: 'vehicle', item, label: item.vehicle_number, sub: item.driver_name }));
+      .map(item => ({ type: 'vehicle', item, label: item.vehicle_number, sub: [item.driver_name, item.access_role_name].filter(Boolean).join(' · ') }));
     const z = zones
       .filter(x => x.name.toLowerCase().includes(q))
       .slice(0, 4)
-      .map(item => ({ type: 'zone', item, label: item.name, sub: item.zone_type?.replace('_', ' ').toLowerCase() }));
+      .map(item => ({ type: 'zone', item, label: item.name, sub: item.zone_type_label || item.zone_type }));
     return [...v, ...z];
   }, [query, vehicles, zones]);
 
@@ -95,16 +100,20 @@ export default function Header({
   const RoleIcon = role === 'ADMIN' ? UserCheck : role === 'DRIVER' ? Car : Shield;
 
   return (
-    <header className="sticky top-0 z-[1100] border-b border-white/[0.06] bg-black/85 backdrop-blur-xl">
+    <header className="sticky top-0 z-[1100] border-b border-neutral-800 bg-neutral-950">
       <div className="flex h-14 items-center gap-3 px-3 sm:px-5">
+        <div className="hidden min-w-0 lg:block">
+          <p className="text-[10.5px] uppercase tracking-[0.08em] text-neutral-500">{siteName || 'GeoGuard'}</p>
+          <h1 className="truncate text-[15px] font-semibold text-white">{TABS.find(t => t.id === activeTab)?.label || ''}</h1>
+        </div>
         <button type="button" onClick={() => setActiveTab(isStaff ? 'security' : 'driver')}
-          className="flex shrink-0 items-center gap-2 rounded-lg pr-2" aria-label="GeoGuard home">
+          className="flex shrink-0 items-center gap-2 rounded-lg pr-2 lg:hidden" aria-label="GeoGuard home">
           <BrandMark className="h-7 w-7" />
           <span className="hidden text-[15px] font-semibold tracking-tight text-white sm:block">GeoGuard</span>
         </button>
 
         {/* Tabs (desktop) */}
-        <nav className="hidden min-w-0 items-center gap-0.5 rounded-xl border border-white/[0.06] bg-neutral-950/80 p-1 lg:flex" aria-label="Main">
+        <nav className="hidden" aria-label="Main">
           {tabs.map(tab => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -117,7 +126,7 @@ export default function Header({
                 <Icon className={`h-3.5 w-3.5 ${active ? 'text-lime-300' : ''}`} />
                 {tab.label}
                 {tab.id === 'audit' && activeIncidents > 0 && (
-                  <span className="ml-0.5 rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-4 text-white tabular">{activeIncidents}</span>
+                  <span className="ml-0.5 rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-4 text-[#ffffff] tabular">{activeIncidents}</span>
                 )}
               </button>
             );
@@ -135,23 +144,23 @@ export default function Header({
                 onFocus={() => setSearchOpen(true)}
                 onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && results[0]) pick(results[0]); if (e.key === 'Escape') setSearchOpen(false); }}
-                placeholder="Search vehicle, driver, zone"
-                aria-label="Search vehicles and zones"
+                placeholder="Search person, vehicle, ID or zone"
+                aria-label="Search people, vehicles and zones"
                 className="h-9 w-64 rounded-xl border border-white/[0.07] bg-neutral-950 pl-8 pr-3 text-[12.5px] text-white placeholder:text-neutral-500 focus:border-lime-300/50 focus:outline-none xl:w-72"
               />
               {searchOpen && query && (
                 <div className="gg-panel absolute right-0 top-11 w-80 overflow-hidden p-1.5">
                   {results.length === 0 ? (
-                    <p className="px-3 py-2.5 text-xs text-neutral-400">No vehicle or zone matches "{query}".</p>
+                    <p className="px-3 py-2.5 text-xs text-neutral-400">No person, vehicle or zone matches "{query}".</p>
                   ) : results.map((r) => (
                     <button key={`${r.type}-${r.item.id}`} type="button" onMouseDown={() => pick(r)}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-white/[0.05]">
                       <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-neutral-800 text-neutral-300">
-                        {r.type === 'vehicle' ? <Car className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />}
+                        {r.type === 'vehicle' ? (r.item.subject_type === 'PERSON' ? <Users className="h-3.5 w-3.5" /> : <Car className="h-3.5 w-3.5" />) : <MapPin className="h-3.5 w-3.5" />}
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-xs font-semibold text-white">{r.label}</span>
-                        <span className="block truncate text-[11px] capitalize text-neutral-400">{r.type} · {r.sub}</span>
+                        <span className="block truncate text-[11px] text-neutral-400">{r.type === 'vehicle' ? (r.item.subject_type === 'PERSON' ? 'Person' : 'Vehicle') : 'Zone'} · {r.sub}</span>
                       </span>
                     </button>
                   ))}
@@ -165,7 +174,7 @@ export default function Header({
             wsConnected ? 'border-lime-300/25 bg-lime-300/[0.07] text-lime-300' : 'border-white/[0.07] text-neutral-400'
           }`} role="status">
             <span className={`h-1.5 w-1.5 rounded-full ${wsConnected ? 'bg-lime-300 pulsing-lime' : 'bg-neutral-500'}`} />
-            {wsConnected ? 'Live' : 'Connecting'}
+            {wsConnected ? 'Live feed' : 'Connecting'}
           </span>
 
           {isStaff && (
@@ -180,12 +189,12 @@ export default function Header({
           <div className="relative">
             <button type="button" onClick={() => setMenuOpen(o => !o)} aria-expanded={menuOpen}
               className="flex h-9 items-center gap-2 rounded-xl border border-white/[0.07] pl-1 pr-2.5 hover:border-white/[0.14]">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-lime-300 text-[11px] font-bold text-black">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-lime-300 text-[11px] font-bold text-black">
                 {initials(currentUser?.full_name || currentUser?.username)}
               </span>
               <span className="hidden text-left leading-tight sm:block">
                 <span className="block max-w-[120px] truncate text-[12px] font-semibold text-white">{currentUser?.full_name || currentUser?.username}</span>
-                <span className="flex items-center gap-1 text-[10px] text-neutral-400"><RoleIcon className="h-2.5 w-2.5" />{role?.toLowerCase()}</span>
+                <span className="flex items-center gap-1 text-[10px] text-neutral-400"><RoleIcon className="h-2.5 w-2.5" />{{ ADMIN: 'Administrator', SECURITY: 'Security operator', DRIVER: 'Field user' }[role] || role}</span>
               </span>
             </button>
             {menuOpen && (

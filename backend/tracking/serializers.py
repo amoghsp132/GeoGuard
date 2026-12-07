@@ -5,7 +5,9 @@ from rest_framework import serializers
 from django.utils import timezone
 from shapely.geometry import Polygon
 
-from .models import RestrictedZone, Vehicle, VehicleTelemetry, ViolationLog, ProximityWarningLog
+from .models import (RestrictedZone, Vehicle, VehicleTelemetry, ViolationLog, ProximityWarningLog,
+                     AccessRole, AreaType, SiteSettings, ZoneAccessRule)
+from .access import describe_rule
 
 
 HEX_COLOR = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -13,10 +15,26 @@ MAX_POLYGON_POINTS = 2000
 
 
 class RestrictedZoneSerializer(serializers.ModelSerializer):
+    zone_type_label = serializers.SerializerMethodField()
+    access_summary = serializers.SerializerMethodField()
+
     class Meta:
         model = RestrictedZone
         fields = '__all__'
         read_only_fields = ('created_at', 'updated_at')
+
+    def get_zone_type_label(self, obj):
+        return obj.get_zone_type_display()
+
+    def get_access_summary(self, obj):
+        return [{'role': r.role.name, 'role_code': r.role.code, 'when': describe_rule(r)}
+                for r in obj.access_rules.select_related('role').all()]
+
+    def validate_zone_type(self, value):
+        value = str(value or '').strip()
+        if not AreaType.objects.filter(code=value).exists():
+            raise serializers.ValidationError('Unknown area type. Add it under Access control > Area types first.')
+        return value
 
     def validate_name(self, value):
         value = ' '.join(str(value).split())
@@ -73,6 +91,14 @@ class PublicZoneSerializer(serializers.ModelSerializer):
 
 class VehicleSerializer(serializers.ModelSerializer):
     nearest_zone_name = serializers.ReadOnlyField(source='nearest_zone.name')
+    access_role_name = serializers.ReadOnlyField(source='access_role.name')
+    access_role_code = serializers.ReadOnlyField(source='access_role.code')
+
+    def validate_vehicle_number(self, value):
+        value = ' '.join(str(value).split()).upper()
+        if not re.match(r'^[A-Z0-9][A-Z0-9 -]{1,28}[A-Z0-9]$', value):
+            raise serializers.ValidationError('ID may contain letters, digits, spaces and hyphens (3-30).')
+        return value
 
     class Meta:
         model = Vehicle
@@ -94,11 +120,13 @@ class ViolationLogSerializer(serializers.ModelSerializer):
     zone_name = serializers.ReadOnlyField(source='zone.name')
     zone_type = serializers.ReadOnlyField(source='zone.get_zone_type_display')
     severity = serializers.ReadOnlyField(source='zone.severity')
+    subject_type = serializers.ReadOnlyField(source='vehicle.subject_type')
 
     class Meta:
         model = ViolationLog
         fields = '__all__'
-        read_only_fields = ('vehicle', 'zone', 'latitude', 'longitude', 'speed', 'timestamp', 'resolved_at')
+        read_only_fields = ('vehicle', 'zone', 'latitude', 'longitude', 'speed', 'timestamp', 'resolved_at',
+                            'access_role_name', 'access_reason')
 
     def validate_security_notes(self, value):
         return str(value)[:2000]
@@ -119,3 +147,107 @@ class ProximityWarningLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProximityWarningLog
         fields = '__all__'
+
+
+SLUG = re.compile(r'^[a-z0-9][a-z0-9-]{1,38}$')
+
+
+class SiteSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SiteSettings
+        fields = ('site_name', 'site_type', 'deny_by_default', 'updated_at')
+        read_only_fields = ('updated_at', 'deny_by_default')
+
+
+class AccessRoleSerializer(serializers.ModelSerializer):
+    code = serializers.CharField(max_length=60)
+    subject_count = serializers.SerializerMethodField()
+    zone_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AccessRole
+        fields = ('id', 'code', 'name', 'role_set', 'description', 'color', 'is_builtin',
+                  'subject_count', 'zone_count')
+        read_only_fields = ('is_builtin',)
+
+    def get_subject_count(self, obj):
+        return obj.subjects.count()
+
+    def get_zone_count(self, obj):
+        return obj.zone_rules.count()
+
+    def validate_code(self, value):
+        value = str(value or '').strip().lower().replace(' ', '-')
+        if not SLUG.match(value):
+            raise serializers.ValidationError('Code: lowercase letters, digits and hyphens (2-40).')
+        if self.instance and self.instance.is_builtin and value != self.instance.code:
+            raise serializers.ValidationError('Built-in role codes cannot be changed.')
+        clash = AccessRole.objects.filter(code=value).exclude(pk=getattr(self.instance, 'pk', None))
+        if clash.exists():
+            raise serializers.ValidationError('A role with this code already exists.')
+        return value
+
+    def validate_name(self, value):
+        value = ' '.join(str(value).split())
+        if len(value) < 2:
+            raise serializers.ValidationError('Name is too short.')
+        return value
+
+    def validate_color(self, value):
+        if not HEX_COLOR.match(value or ''):
+            raise serializers.ValidationError('Color must look like #2563eb.')
+        return value
+
+
+class AreaTypeSerializer(serializers.ModelSerializer):
+    code = serializers.CharField(max_length=60)
+    zone_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AreaType
+        fields = ('id', 'code', 'name', 'category', 'description', 'is_builtin', 'zone_count')
+        read_only_fields = ('is_builtin',)
+
+    def get_zone_count(self, obj):
+        return RestrictedZone.objects.filter(zone_type=obj.code).count()
+
+    def validate_code(self, value):
+        value = str(value or '').strip().upper().replace(' ', '_').replace('-', '_')
+        if not re.match(r'^[A-Z0-9][A-Z0-9_]{1,39}$', value):
+            raise serializers.ValidationError('Code: letters, digits and underscores (2-40).')
+        if self.instance and self.instance.is_builtin and value != self.instance.code:
+            raise serializers.ValidationError('Built-in area type codes cannot be changed.')
+        clash = AreaType.objects.filter(code=value).exclude(pk=getattr(self.instance, 'pk', None))
+        if clash.exists():
+            raise serializers.ValidationError('An area type with this code already exists.')
+        return value
+
+
+class ZoneAccessRuleSerializer(serializers.ModelSerializer):
+    role_name = serializers.ReadOnlyField(source='role.name')
+    role_code = serializers.ReadOnlyField(source='role.code')
+    zone_name = serializers.ReadOnlyField(source='zone.name')
+    window = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ZoneAccessRule
+        fields = ('id', 'zone', 'zone_name', 'role', 'role_name', 'role_code',
+                  'start_time', 'end_time', 'days', 'window')
+
+    def get_window(self, obj):
+        return describe_rule(obj)
+
+    def validate_days(self, value):
+        value = ''.join(sorted(set(str(value or ''))))
+        if any(ch not in '0123456' for ch in value):
+            raise serializers.ValidationError('Days are digits 0 (Mon) to 6 (Sun).')
+        return '' if len(value) == 7 else value
+
+    def validate(self, attrs):
+        start = attrs.get('start_time', getattr(self.instance, 'start_time', None))
+        end = attrs.get('end_time', getattr(self.instance, 'end_time', None))
+        if (start is None) != (end is None):
+            raise serializers.ValidationError('Give both a start and an end time, or neither.')
+        if start is not None and start == end:
+            raise serializers.ValidationError('Start and end time must differ.')
+        return attrs

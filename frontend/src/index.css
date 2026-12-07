@@ -2,99 +2,121 @@
 @import "leaflet/dist/leaflet.css";
 
 /*
- * GeoGuard design system
- * Dark, map-centred operations UI with lime accents
- * (palette: #030404 #464646 #3E462B #8E8D2E #EBECEE #A9A9A5 + lime accent).
- *
- * The Tailwind gray scales are remapped to one graphite scale and the
- * "positive" accents (emerald/indigo) to lime, so every screen shares the
- * same palette without per-component overrides.
+ * GeoGuard design system — enterprise light theme
+ * Navy sidebar, white cards on a light grey canvas, one corporate-blue
+ * accent and semantic red/amber/green for alert states.
  */
 @theme {
-  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-sans: "Segoe UI", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 
-  --color-black: #030404;
-  --color-white: #f2f3ef;
+  /*
+   * Enterprise light theme. Components were written for a dark surface, so the
+   * scales are inverted here: "black" is the page, "white" is ink, neutral-900/950
+   * are card surfaces and neutral-100..400 are text tones.
+   */
+  --color-black: #f3f5f8;
+  --color-white: #0f1b2d;
 
-  --color-neutral-50: #f4f5f1;
-  --color-neutral-100: #ebecee;
-  --color-neutral-200: #d5d6d1;
-  --color-neutral-300: #bdbeb8;
-  --color-neutral-400: #a9a9a5;
-  --color-neutral-500: #7d7e79;
-  --color-neutral-600: #5b5c58;
-  --color-neutral-700: #3b3c39;
-  --color-neutral-800: #262725;
-  --color-neutral-900: #161716;
-  --color-neutral-950: #0b0c0c;
+  --color-neutral-50: #0b1424;
+  --color-neutral-100: #13213a;
+  --color-neutral-200: #22324d;
+  --color-neutral-300: #3a4a63;
+  --color-neutral-400: #56657c;
+  --color-neutral-500: #6b7890;
+  --color-neutral-600: #93a0b4;
+  --color-neutral-700: #cdd5e0;
+  --color-neutral-800: #e1e6ee;
+  --color-neutral-900: #f7f9fb;
+  --color-neutral-950: #ffffff;
 
-  --color-slate-50: #f4f5f1;
-  --color-slate-100: #ebecee;
-  --color-slate-200: #d5d6d1;
-  --color-slate-300: #bdbeb8;
-  --color-slate-400: #a9a9a5;
-  --color-slate-500: #7d7e79;
-  --color-slate-600: #5b5c58;
-  --color-slate-700: #3b3c39;
-  --color-slate-800: #262725;
-  --color-slate-900: #121312;
-  --color-slate-950: #070808;
+  --color-slate-50: #0b1424;
+  --color-slate-100: #13213a;
+  --color-slate-200: #22324d;
+  --color-slate-300: #3a4a63;
+  --color-slate-400: #56657c;
+  --color-slate-500: #6b7890;
+  --color-slate-600: #93a0b4;
+  --color-slate-700: #cdd5e0;
+  --color-slate-800: #e1e6ee;
+  --color-slate-900: #f7f9fb;
+  --color-slate-950: #ffffff;
 
-  /* lime accent (primary actions, positive state, live) */
-  --color-lime-50: #f8fde6;
-  --color-lime-100: #eff9c2;
-  --color-lime-200: #e3f58f;
-  --color-lime-300: #d4ee55;
-  --color-lime-400: #c4e036;
-  --color-lime-500: #a9c41f;
-  --color-lime-600: #8e8d2e;
-  --color-lime-700: #6b7320;
-  --color-lime-800: #4a5119;
-  --color-lime-900: #3e462b;
-  --color-lime-950: #1d2112;
+  /* primary (corporate blue) — used where the dark theme used lime */
+  --color-lime-50: #0c2a5c;
+  --color-lime-100: #123a7a;
+  --color-lime-200: #134a9e;
+  --color-lime-300: #1d5fc4;
+  --color-lime-400: #2c6fd6;
+  --color-lime-500: #3d7fe0;
+  --color-lime-600: #6d9ee8;
+  --color-lime-700: #a9c6f2;
+  --color-lime-800: #cfe0f8;
+  --color-lime-900: #e4eefb;
+  --color-lime-950: #f1f6fd;
 
-  --color-emerald-200: #e3f58f;
-  --color-emerald-300: #d4ee55;
-  --color-emerald-400: #c4e036;
-  --color-emerald-500: #a9c41f;
-  --color-emerald-600: #6b7320;
-  --color-emerald-700: #4a5119;
-  --color-emerald-800: #3e462b;
-  --color-emerald-900: #2a3019;
-  --color-emerald-950: #171a0e;
+  --color-indigo-300: #134a9e;
+  --color-indigo-400: #1d5fc4;
+  --color-indigo-500: #1d5fc4;
+  --color-indigo-600: #1d5fc4;
+  --color-indigo-700: #134a9e;
 
-  --color-indigo-300: #e3f58f;
-  --color-indigo-400: #d4ee55;
-  --color-indigo-500: #8e8d2e;
-  --color-indigo-600: #4a5119;
-  --color-indigo-700: #3e462b;
+  /* success */
+  --color-emerald-100: #0b4a32;
+  --color-emerald-200: #0d5c3e;
+  --color-emerald-300: #0f6d49;
+  --color-emerald-400: #127a52;
+  --color-emerald-500: #16935f;
+  --color-emerald-600: #8fd1b4;
+  --color-emerald-700: #b7e2ce;
+  --color-emerald-800: #cdebdd;
+  --color-emerald-900: #e3f4ec;
+  --color-emerald-950: #eef8f3;
 
-  /* status colours keep their meaning, tuned for the dark surface */
-  --color-amber-300: #ffd27a;
-  --color-amber-400: #f6b545;
-  --color-amber-500: #e09a22;
-  --color-red-300: #ff9e95;
-  --color-red-400: #ff7468;
-  --color-red-500: #ff5a4f;
-  --color-red-600: #e5392e;
+  /* warning */
+  --color-amber-100: #5c3a05;
+  --color-amber-200: #6e4606;
+  --color-amber-300: #8a5807;
+  --color-amber-400: #b8770a;
+  --color-amber-500: #d08a12;
+  --color-amber-700: #f1d08e;
+  --color-amber-800: #f6e1b5;
+  --color-amber-900: #fbefd6;
+  --color-amber-950: #fdf7ea;
+
+  /* danger */
+  --color-red-200: #7f1d1d;
+  --color-red-300: #a32121;
+  --color-red-400: #c22a2a;
+  --color-red-500: #d33434;
+  --color-red-600: #c22a2a;
+  --color-red-700: #f2b8b8;
+  --color-red-800: #f6cccc;
+  --color-red-900: #fbe3e3;
+  --color-red-950: #fdf1f1;
+
+  --color-sky-100: #0c3d66;
+  --color-rose-300: #a32148;
+  --color-orange-400: #c2560c;
+  --color-blue-400: #1d5fc4;
 }
 
 :root {
-  --gg-bg: #030404;
-  --gg-panel: rgba(10, 11, 11, 0.9);
-  --gg-panel-solid: #0c0d0d;
-  --gg-raised: #161716;
-  --gg-line: rgba(235, 236, 238, 0.08);
-  --gg-line-strong: rgba(235, 236, 238, 0.14);
-  --gg-text: #ebecee;
-  --gg-muted: #a9a9a5;
-  --gg-dim: #7d7e79;
-  --gg-lime: #d4ee55;
-  --gg-olive: #3e462b;
-  --gg-warn: #f6b545;
-  --gg-danger: #ff5a4f;
-  color-scheme: dark;
+  --gg-bg: #f3f5f8;
+  --gg-panel: #ffffff;
+  --gg-panel-solid: #ffffff;
+  --gg-raised: #ffffff;
+  --gg-line: #e1e6ee;
+  --gg-line-strong: #cdd5e0;
+  --gg-text: #0f1b2d;
+  --gg-muted: #56657c;
+  --gg-dim: #6b7890;
+  --gg-lime: #1d5fc4;
+  --gg-olive: #e4eefb;
+  --gg-warn: #b8770a;
+  --gg-danger: #c22a2a;
+  --gg-nav: #0f1f3a;
+  color-scheme: light;
 }
 
 html, body, #root {
@@ -116,27 +138,26 @@ body {
 .gg-panel {
   background: var(--gg-panel);
   border: 1px solid var(--gg-line);
-  border-radius: 18px;
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.06), 0 4px 12px rgba(15, 27, 45, 0.06);
 }
 
 .gg-card {
   background: var(--gg-raised);
   border: 1px solid var(--gg-line);
-  border-radius: 14px;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.05);
 }
 
 .gg-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #3b3c39 transparent;
+  scrollbar-color: #cdd5e0 transparent;
 }
 
 .gg-grid-bg {
   background-image:
-    linear-gradient(rgba(235, 236, 238, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(235, 236, 238, 0.035) 1px, transparent 1px);
+    linear-gradient(rgba(15, 27, 45, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 27, 45, 0.03) 1px, transparent 1px);
   background-size: 44px 44px;
 }
 
@@ -184,80 +205,106 @@ body {
 .leaflet-container {
   width: 100%;
   height: 100%;
-  background-color: #07090a;
+  background-color: #e8ecf1;
   font-family: inherit;
   z-index: 1;
 }
-
-/* Darkened satellite imagery (map canvas) */
-/* Imagery stays clearly visible; only slightly toned down so lime overlays read well */
-.gg-map-satellite .gg-tiles-satellite {
-  filter: brightness(0.82) saturate(0.9) contrast(1.05);
-}
-.gg-map-satellite .gg-road-tiles {
-  filter: grayscale(1) brightness(1.8);
-  opacity: 0.6;
-}
-/* A street map used as fallback is dimmed to match the dark UI */
-.gg-tiles-streets {
-  filter: brightness(0.75) contrast(1.05);
-}
-.gg-map-dark .gg-base-tiles {
-  filter: brightness(0.95) contrast(1.05);
-}
+.gg-map-satellite .gg-road-tiles { filter: grayscale(1) brightness(1.8); opacity: 0.55; }
 
 .leaflet-control-attribution {
-  background: rgba(3, 4, 4, 0.7) !important;
-  color: #7d7e79 !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #56657c !important;
   font-size: 9px !important;
-  border-radius: 6px 0 0 0;
 }
-.leaflet-control-attribution a { color: #a9a9a5 !important; }
+.leaflet-control-attribution a { color: #1d5fc4 !important; }
 
 .leaflet-popup-content-wrapper,
 .leaflet-tooltip {
-  background: rgba(12, 13, 13, 0.94) !important;
-  color: #ebecee !important;
-  border: 1px solid rgba(235, 236, 238, 0.12) !important;
-  border-radius: 12px !important;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6) !important;
+  background: #ffffff !important;
+  color: #0f1b2d !important;
+  border: 1px solid #cdd5e0 !important;
+  border-radius: 4px !important;
+  box-shadow: 0 4px 14px rgba(15, 27, 45, 0.16) !important;
 }
-.leaflet-popup-tip { background: #0c0d0d !important; }
-.leaflet-tooltip { padding: 6px 9px !important; font-size: 11px; }
-.leaflet-tooltip-top:before { border-top-color: rgba(12, 13, 13, 0.94) !important; }
+.leaflet-popup-tip { background: #ffffff !important; }
+.leaflet-tooltip { padding: 5px 8px !important; font-size: 11px; }
+.leaflet-tooltip-top:before { border-top-color: #ffffff !important; }
 .leaflet-tooltip.gg-zone-label {
-  padding: 3px 8px !important;
+  padding: 2px 7px !important;
   font-size: 10.5px;
-  border-radius: 999px !important;
+  border-radius: 3px !important;
   white-space: nowrap;
-  background: rgba(3, 4, 4, 0.72) !important;
-  border-color: rgba(212, 238, 85, 0.35) !important;
-  color: #ebecee !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: #cdd5e0 !important;
+  color: #0f1b2d !important;
   font-weight: 600;
-  letter-spacing: 0.01em;
   box-shadow: none !important;
 }
 .leaflet-tooltip.gg-zone-label:before { display: none; }
 
 .custom-vehicle-marker { background: transparent; border: 0; }
 
-/* Scrollbars */
-::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #2c2d2b; border-radius: 9999px; }
-::-webkit-scrollbar-thumb:hover { background: #3f403d; }
+::-webkit-scrollbar-thumb { background: #cdd5e0; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #93a0b4; }
 
-/* Focus visibility for keyboard users */
-:focus-visible {
-  outline: 2px solid var(--gg-lime);
-  outline-offset: 2px;
-}
+:focus-visible { outline: 2px solid #1d5fc4; outline-offset: 2px; }
 
-/* Leaflet controls in the dark theme */
-.leaflet-bar { border: 1px solid rgba(235, 236, 238, 0.1) !important; border-radius: 10px !important; overflow: hidden; box-shadow: none !important; }
-.leaflet-bar a, .leaflet-bar a:hover {
-  background: rgba(12, 13, 13, 0.92) !important;
-  color: #ebecee !important;
-  border-bottom-color: rgba(235, 236, 238, 0.08) !important;
-}
-.leaflet-bar a:hover { color: #d4ee55 !important; }
+.leaflet-bar { border: 1px solid #cdd5e0 !important; border-radius: 4px !important; overflow: hidden; box-shadow: 0 1px 3px rgba(15,27,45,.12) !important; }
+.leaflet-bar a, .leaflet-bar a:hover { background: #ffffff !important; color: #13213a !important; border-bottom-color: #e1e6ee !important; }
+.leaflet-bar a:hover { color: #1d5fc4 !important; }
+
+/* Enterprise squaring: large radii read as consumer UI */
+.rounded-2xl, .rounded-3xl { border-radius: 6px !important; }
+.rounded-xl { border-radius: 5px !important; }
+.rounded-full.px-2, .rounded-full.px-2\.5, .rounded-full.px-3 { border-radius: 4px !important; }
+.shadow-xl, .shadow-2xl { box-shadow: 0 2px 10px rgba(15, 27, 45, 0.10) !important; }
+
+/* ── Enterprise components (Access control, Registry) ───────────────────── */
+.ent-page { display: flex; flex-direction: column; gap: 16px; }
+.ent-card { background: #fff; border: 1px solid #e1e6ee; border-radius: 6px; box-shadow: 0 1px 2px rgba(15,27,45,.05); }
+.ent-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #e1e6ee; }
+.ent-card-title { font-size: 14px; font-weight: 600; color: #0f1b2d; }
+.ent-card-sub { font-size: 12px; color: #6b7890; margin-top: 1px; }
+.ent-card-body { padding: 16px; }
+.ent-tabs { display: flex; gap: 2px; border-bottom: 1px solid #e1e6ee; }
+.ent-tab { padding: 9px 14px; font-size: 13px; color: #56657c; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ent-tab:hover { color: #0f1b2d; }
+.ent-tab[aria-selected="true"] { color: #1d5fc4; border-bottom-color: #1d5fc4; font-weight: 600; }
+.ent-table { width: 100%; border-collapse: collapse; font-size: 12.5px; color: #13213a; }
+.ent-table th { text-align: left; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #56657c; background: #f7f9fb; padding: 8px 12px; border-bottom: 1px solid #e1e6ee; white-space: nowrap; }
+.ent-table td { padding: 8px 12px; border-bottom: 1px solid #edf0f5; vertical-align: middle; }
+.ent-table tbody tr:hover td { background: #f7f9fb; }
+.ent-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 12.5px; font-weight: 500; border-radius: 4px; border: 1px solid #cdd5e0; background: #fff; color: #13213a; }
+.ent-btn:hover { background: #f3f5f8; }
+.ent-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ent-btn-primary { background: #1d5fc4; border-color: #1d5fc4; color: #fff; }
+.ent-btn-primary:hover { background: #134a9e; }
+.ent-btn-danger { color: #c22a2a; border-color: #f2b8b8; }
+.ent-btn-danger:hover { background: #fdf1f1; }
+.ent-btn-sm { height: 26px; padding: 0 8px; font-size: 11.5px; }
+.ent-input, .ent-select { height: 32px; padding: 0 10px; font-size: 12.5px; border: 1px solid #cdd5e0; border-radius: 4px; background: #fff; color: #0f1b2d; }
+.ent-input:focus, .ent-select:focus { outline: none; border-color: #1d5fc4; box-shadow: 0 0 0 3px rgba(29,95,196,.15); }
+.ent-label { display: block; font-size: 11.5px; font-weight: 600; color: #3a4a63; margin-bottom: 4px; }
+.ent-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; font-size: 11px; font-weight: 600; border-radius: 3px; border: 1px solid transparent; white-space: nowrap; }
+.ent-badge-gray { background: #eef1f5; color: #3a4a63; }
+.ent-badge-blue { background: #e4eefb; color: #134a9e; }
+.ent-badge-green { background: #e3f4ec; color: #0d5c3e; }
+.ent-badge-amber { background: #fbefd6; color: #8a5807; }
+.ent-badge-red { background: #fbe3e3; color: #a32121; }
+.ent-kpi { padding: 12px 16px; }
+.ent-kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #6b7890; font-weight: 600; }
+.ent-kpi-value { font-size: 22px; font-weight: 600; color: #0f1b2d; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.ent-muted { color: #6b7890; }
+.ent-error { background: #fdf1f1; border: 1px solid #f2b8b8; color: #a32121; padding: 8px 12px; border-radius: 4px; font-size: 12.5px; }
+.ent-ok { background: #eef8f3; border: 1px solid #b7e2ce; color: #0d5c3e; padding: 8px 12px; border-radius: 4px; font-size: 12.5px; }
+.ent-matrix td.cell { text-align: center; padding: 4px; min-width: 92px; }
+.ent-cell { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 34px; border-radius: 3px; font-size: 11px; font-weight: 600; border: 1px solid transparent; cursor: pointer; }
+.ent-cell-allow { background: #e3f4ec; color: #0d5c3e; border-color: #b7e2ce; }
+.ent-cell-time { background: #fbefd6; color: #8a5807; border-color: #f1d08e; }
+.ent-cell-deny { background: #f7f9fb; color: #93a0b4; border-color: #e1e6ee; }
+.ent-cell:hover { filter: brightness(.97); outline: 1px solid #1d5fc4; }
+.ent-cell-sub { font-size: 10px; font-weight: 500; }
+.ent-modal-back { position: fixed; inset: 0; background: rgba(15,27,45,.45); z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ent-modal { background: #fff; border-radius: 6px; width: 100%; max-width: 460px; box-shadow: 0 12px 40px rgba(15,27,45,.3); }

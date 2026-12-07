@@ -1,0 +1,166 @@
+"""Role-based zone access: decisions, time windows, API and walking routes."""
+import datetime as dt
+from unittest.mock import patch
+
+from django.utils import timezone
+
+from .access import AccessDecision, decide, load_rules_for_role
+from .models import AccessRole, AreaType, RestrictedZone, Vehicle, ViolationLog, ZoneAccessRule
+from .tests import SeededTestCase
+
+# Wednesday 9 Dec 2026, 14:30 IST (inside visitor and faculty hours)
+REVIEW_TIME = timezone.make_aware(dt.datetime(2026, 12, 9, 14, 30))
+NIGHT_TIME = timezone.make_aware(dt.datetime(2026, 12, 9, 22, 0))
+SUNDAY = timezone.make_aware(dt.datetime(2026, 12, 13, 11, 0))
+
+
+def walk(client, route):
+    statuses = []
+    with patch('tracking.services.get_channel_layer'), \
+            patch('tracking.services.async_to_sync', side_effect=lambda f: (lambda *a, **k: None)), \
+            patch('tracking.alerts.service.auto_broadcast_for_violation', return_value=None):
+        for w in route['waypoints']:
+            r = client.post('/api/vehicles/location/', {
+                'vehicle_number': route['vehicle_number'], 'latitude': w['lat'], 'longitude': w['lng'],
+                'speed': w['speed'], 'heading': w['heading']}, format='json')
+            assert r.status_code == 200, r.content
+            statuses.append(r.json())
+    return statuses
+
+
+class AccessDecisionTests(SeededTestCase):
+    def setUp(self):
+        super().setUp()
+        self.exam = RestrictedZone.objects.get(name='Examination Cell')
+        self.server = RestrictedZone.objects.get(name='Server Room - IT Block')
+
+    def subject(self, ident):
+        return Vehicle.objects.select_related('access_role').get(vehicle_number=ident)
+
+    def test_role_without_rule_is_denied(self):
+        student = self.subject('STU-1021')
+        d = decide(student, self.exam, load_rules_for_role(student.access_role), REVIEW_TIME)
+        self.assertFalse(d.allowed)
+        self.assertIn("'Student' is not permitted", d.reason)
+
+    def test_time_window_allows_then_denies(self):
+        faculty = self.subject('FAC-0204')
+        rules = load_rules_for_role(faculty.access_role)
+        self.assertTrue(decide(faculty, self.exam, rules, REVIEW_TIME).allowed)
+        late = decide(faculty, self.exam, rules, NIGHT_TIME)
+        self.assertFalse(late.allowed)
+        self.assertIn('08:00', late.reason)
+
+    def test_weekday_restriction(self):
+        visitor = self.subject('VIS-0457')
+        rules = load_rules_for_role(visitor.access_role)
+        self.assertTrue(decide(visitor, self.campus, rules, REVIEW_TIME).allowed)
+        self.assertFalse(decide(visitor, self.campus, rules, SUNDAY).allowed)
+
+    def test_overnight_window(self):
+        guard = AccessRole.objects.get(code='security')
+        rule = ZoneAccessRule.objects.get(zone=self.server, role=guard)
+        rule.start_time, rule.end_time, rule.days = dt.time(20, 0), dt.time(6, 0), ''
+        rule.save()
+        sec = self.subject('SEC-0007')
+        rules = load_rules_for_role(sec.access_role)
+        self.assertTrue(decide(sec, self.server, rules, NIGHT_TIME).allowed)
+        self.assertFalse(decide(sec, self.server, rules, REVIEW_TIME).allowed)
+
+    def test_subject_without_role_is_denied_everywhere(self):
+        truck = self.subject('KA-25-MB-4412')
+        self.assertIsNone(truck.access_role)
+        self.assertFalse(decide(truck, self.campus, {}, REVIEW_TIME).allowed)
+
+    def test_admin_role_is_always_allowed(self):
+        person = self.subject('STU-1021')
+        person.access_role = AccessRole.objects.get(code='admin')
+        self.assertTrue(decide(person, self.exam, {}, NIGHT_TIME).allowed)
+
+
+class WalkingRouteTests(SeededTestCase):
+    def routes(self):
+        return {r['id']: r for r in self.security.get('/api/simulation/routes/').json()}
+
+    def test_visitor_warned_then_violation_with_reason(self):
+        with patch('tracking.services.access_now', return_value=REVIEW_TIME):
+            results = walk(self.security, self.routes()['visitor_exam_cell'])
+        statuses = [r['status'] for r in results]
+        self.assertIn('APPROACHING_WARNING', statuses)
+        self.assertEqual(statuses[-1], 'VIOLATION_INSIDE')
+        self.assertEqual(results[-1]['zone_name'], 'Examination Cell')
+        log = ViolationLog.objects.get(vehicle__vehicle_number='VIS-0457')
+        self.assertEqual(log.access_role_name, 'Visitor')
+        self.assertIn('not permitted', log.access_reason)
+
+    def test_student_allowed_in_hostel_without_alert(self):
+        with patch('tracking.services.access_now', return_value=REVIEW_TIME):
+            results = walk(self.security, self.routes()['student_hostel_ok'])
+        self.assertTrue(all(r['status'] == 'NORMAL' for r in results), [r['status'] for r in results])
+        self.assertIn('Hostel Block', results[-1]['authorized_zones'])
+        self.assertFalse(ViolationLog.objects.filter(vehicle__vehicle_number='STU-1021').exists())
+
+    def test_student_denied_in_server_room(self):
+        with patch('tracking.services.access_now', return_value=REVIEW_TIME):
+            results = walk(self.security, self.routes()['student_server_room'])
+        self.assertEqual(results[-1]['status'], 'VIOLATION_INSIDE')
+        self.assertEqual(results[-1]['zone_name'], 'Server Room - IT Block')
+
+
+class AccessApiTests(SeededTestCase):
+    def test_matrix_readable_by_security_not_driver(self):
+        self.assertEqual(self.security.get('/api/access/matrix/').status_code, 200)
+        self.assertEqual(self.driver.get('/api/access/matrix/').status_code, 403)
+
+    def test_only_admin_changes_rules(self):
+        exam = RestrictedZone.objects.get(name='Examination Cell')
+        student = AccessRole.objects.get(code='student')
+        body = {'zone': exam.id, 'rules': [{'role': student.id, 'start_time': '10:00', 'end_time': '12:00',
+                                            'days': '0123456'}]}
+        self.assertEqual(self.security.put('/api/access/matrix/', body, format='json').status_code, 403)
+        r = self.admin.put('/api/access/matrix/', body, format='json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(ZoneAccessRule.objects.filter(zone=exam).count(), 1)
+        self.assertEqual(ZoneAccessRule.objects.get(zone=exam).days, '')  # all 7 days = every day
+
+    def test_rule_needs_both_times(self):
+        exam = RestrictedZone.objects.get(name='Examination Cell')
+        student = AccessRole.objects.get(code='student')
+        r = self.admin.put('/api/access/matrix/', {'zone': exam.id, 'rules': [
+            {'role': student.id, 'start_time': '10:00'}]}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+    def test_custom_role_and_area_type_lifecycle(self):
+        r = self.admin.post('/api/access/roles/', {'code': 'Lab Assistant', 'name': 'Lab assistant',
+                                                   'role_set': 'CUSTOM', 'color': '#334155'}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['code'], 'lab-assistant')
+        builtin = AccessRole.objects.get(code='student')
+        self.assertEqual(self.admin.delete(f'/api/access/roles/{builtin.id}/').status_code, 409)
+        self.assertEqual(self.admin.delete(f"/api/access/roles/{r.json()['id']}/").status_code, 204)
+
+        a = self.admin.post('/api/access/area-types/', {'code': 'seminar hall', 'name': 'Seminar hall',
+                                                        'category': 'CUSTOM'}, format='json')
+        self.assertEqual(a.status_code, 201, a.content)
+        self.assertTrue(AreaType.objects.filter(code='SEMINAR_HALL').exists())
+
+    def test_zone_rejects_unknown_area_type(self):
+        r = self.admin.post('/api/zones/', {'name': 'Test zone', 'zone_type': 'NOPE',
+                                            'coordinates': [[15.43, 75.01], [15.43, 75.02], [15.42, 75.02]]},
+                            format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('zone_type', r.json().get('details', r.json()))
+
+    def test_site_type_filters_active_roles(self):
+        self.admin.put('/api/access/site/', {'site_type': 'RESIDENTIAL'}, format='json')
+        codes = {r['code'] for r in self.security.get('/api/access/roles/?active=1').json()}
+        self.assertIn('resident', codes)
+        self.assertNotIn('student', codes)
+        self.assertIn('security', codes)
+
+    def test_access_check_lists_every_zone(self):
+        r = self.security.get('/api/access/check/?subject=STU-1021')
+        self.assertEqual(r.status_code, 200)
+        names = {z['zone_name']: z['allowed'] for z in r.json()['zones']}
+        self.assertFalse(names['Examination Cell'])
+        self.assertFalse(names['Dharwad Cantonment Security Zone'])

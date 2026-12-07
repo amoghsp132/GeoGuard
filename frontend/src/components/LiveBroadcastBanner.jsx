@@ -3,7 +3,7 @@ import { AlertTriangle, ExternalLink } from 'lucide-react';
 import { ALERT_PAGE_URL, createPublicAlertWebSocket, fetchPublicActiveBroadcasts, playAlertTone } from '../api';
 
 const LEVEL_STYLE = {
-  CRITICAL: 'bg-red-600 text-white',
+  CRITICAL: 'bg-red-600 text-[#ffffff]',
   WARNING: 'bg-amber-400 text-black',
   INFO: 'bg-sky-400 text-black',
 };

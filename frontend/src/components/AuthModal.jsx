@@ -99,7 +99,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
             type="button"
             onClick={() => { setIsLogin(true); setError(''); }}
             className={`flex-1 py-2 rounded-lg transition ${
-              isLogin ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              isLogin ? 'bg-indigo-600 text-[#ffffff] shadow' : 'text-slate-400 hover:text-white'
             }`}
           >
             Sign In
@@ -108,7 +108,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
             type="button"
             onClick={() => { setIsLogin(false); setError(''); }}
             className={`flex-1 py-2 rounded-lg transition ${
-              !isLogin ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'
+              !isLogin ? 'bg-indigo-600 text-[#ffffff] shadow' : 'text-slate-400 hover:text-white'
             }`}
           >
             Create Account
@@ -205,7 +205,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs py-2.5 rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 mt-4"
+            className="w-full bg-indigo-600 hover:bg-indigo-500 text-[#ffffff] font-bold text-xs py-2.5 rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 mt-4"
           >
             <span>{loading ? 'Authenticating...' : isLogin ? 'Sign In to Portal' : 'Register Account'}</span>
             <ArrowRight className="w-4 h-4" />
