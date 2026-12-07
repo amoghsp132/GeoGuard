@@ -1,0 +1,512 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MapContainer, Marker, Polygon, Polyline, Tooltip, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import {
+  Activity,
+  AlertTriangle,
+  Car,
+  CheckCircle2,
+  Clock,
+  Crosshair,
+  Gauge,
+  Layers,
+  MapPin,
+  Minus,
+  Navigation,
+  Plus,
+  Radio,
+  RefreshCw,
+  ShieldAlert,
+  Timer,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import BaseLayers from './map/BaseLayers';
+import { LineChart, SparkBars } from './charts/MiniCharts';
+import { acknowledgeViolation, fetchDashboardAnalytics, resolveViolation } from '../api';
+
+const DHARWAD_CENTER = [15.437, 75.015];
+const ZONE_TYPE_LABEL = {
+  CANTONMENT: 'Cantonment',
+  DISASTER_AREA: 'Disaster area',
+  VIP_CORRIDOR: 'VIP corridor',
+  CAMPUS_RESTRICTED: 'Campus',
+  GENERAL: 'General',
+};
+const STATUS = {
+  VIOLATION_INSIDE: { label: 'Inside zone', color: '#ff5a4f', text: 'text-red-400', chip: 'bg-red-500/15 text-red-300 border-red-500/30' },
+  APPROACHING_WARNING: { label: 'Approaching', color: '#f6b545', text: 'text-amber-400', chip: 'bg-amber-400/15 text-amber-300 border-amber-400/30' },
+  NORMAL: { label: 'Normal', color: '#d4ee55', text: 'text-lime-300', chip: 'bg-lime-300/10 text-lime-300 border-lime-300/25' },
+};
+
+function timeAgo(iso, now) {
+  if (!iso) return '';
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+
+function vehicleIcon(status, heading = 0, selected = false) {
+  const st = STATUS[status] || STATUS.NORMAL;
+  const pulse = status === 'VIOLATION_INSIDE' ? 'pulsing-violation' : status === 'APPROACHING_WARNING' ? 'pulsing-warning' : '';
+  const fg = status === 'NORMAL' || !STATUS[status] ? '#030404' : '#030404';
+  const ring = selected ? `box-shadow:0 0 0 3px rgba(3,4,4,.9),0 0 0 5px ${st.color};` : 'box-shadow:0 0 0 3px rgba(3,4,4,.85);';
+  return L.divIcon({
+    className: 'custom-vehicle-marker',
+    html: `<div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center">
+      <div class="${pulse}" style="position:absolute;inset:2px;border-radius:9999px"></div>
+      <div style="width:24px;height:24px;border-radius:9999px;background:${st.color};${ring}display:flex;align-items:center;justify-content:center;transform:rotate(${heading}deg)">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="${fg}"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+      </div></div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
+function riskScore(vehicle) {
+  if (vehicle.current_status === 'VIOLATION_INSIDE') return Math.min(99, 90 + Math.round((vehicle.current_speed || 0) / 10));
+  if (vehicle.current_status === 'APPROACHING_WARNING') {
+    const d = vehicle.distance_to_nearest_zone ?? 500;
+    return Math.max(50, Math.min(89, Math.round(89 - d / 15)));
+  }
+  return null;
+}
+
+/** Imperative map helpers: fit to zones once, fly to search/selection targets. */
+// Keep zones clear of the floating side panels on wide screens.
+function fitPadding() {
+  return window.innerWidth >= 1024
+    ? { paddingTopLeft: [380, 50], paddingBottomRight: [360, 50] }
+    : { padding: [30, 30] };
+}
+
+function MapController({ zones, focus, mapRef }) {
+  const map = useMap();
+  const fitted = useRef(false);
+  useEffect(() => { mapRef.current = map; }, [map, mapRef]);
+  useEffect(() => {
+    if (fitted.current) return;
+    const pts = zones.filter(z => z.is_active).flatMap(z => z.coordinates || []);
+    if (pts.length >= 3) {
+      map.fitBounds(L.latLngBounds(pts), { ...fitPadding(), maxZoom: 16 });
+      fitted.current = true;
+    }
+  }, [zones, map]);
+  useEffect(() => {
+    if (!focus) return;
+    if (focus.type === 'zone' && focus.item.coordinates?.length) {
+      map.flyToBounds(L.latLngBounds(focus.item.coordinates), { ...fitPadding(), maxZoom: 17, duration: 0.8 });
+    } else if (focus.type === 'vehicle' && focus.item.current_latitude) {
+      map.flyTo([focus.item.current_latitude, focus.item.current_longitude], 16, { duration: 0.8 });
+    }
+  }, [focus, map]);
+  return null;
+}
+
+function Panel({ title, icon: Icon, action, children, className = '' }) {
+  return (
+    <section className={`gg-panel p-3.5 ${className}`}>
+      <div className="mb-2.5 flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-[12.5px] font-semibold text-neutral-100">
+          {Icon && <Icon className="h-3.5 w-3.5 text-neutral-400" />}{title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Counter({ icon: Icon, label, value, tone = 'text-white' }) {
+  return (
+    <div className="min-w-0">
+      <p className="flex items-center gap-1.5 truncate text-[10.5px] text-neutral-400"><Icon className="h-3 w-3 shrink-0" />{label}</p>
+      <p className={`mt-0.5 text-base font-semibold tabular ${tone}`}>{value}</p>
+    </div>
+  );
+}
+
+export default function LiveMap({
+  zones = [],
+  vehicles = [],
+  violations = [],
+  latestAlert,
+  soundEnabled,
+  setSoundEnabled,
+  onRefresh,
+  focusTarget,
+  broadcastEvent,
+}) {
+  const mapRef = useRef(null);
+  const [basemap, setBasemap] = useState('satellite');
+  const [analytics, setAnalytics] = useState(null);
+  const [queueFilter, setQueueFilter] = useState('ALL');
+  const [selectedId, setSelectedId] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [feed, setFeed] = useState([]);
+  const [now, setNow] = useState(() => Date.now());
+  const [busyId, setBusyId] = useState(null);
+
+  const loadAnalytics = useCallback(() => {
+    fetchDashboardAnalytics().then(setAnalytics).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadAnalytics();
+    const timer = setInterval(() => { loadAnalytics(); setNow(Date.now()); }, 15000);
+    return () => clearInterval(timer);
+  }, [loadAnalytics]);
+
+  useEffect(() => {
+    if (latestAlert) loadAnalytics();
+  }, [latestAlert, loadAnalytics]);
+
+
+  // Live feed: new warnings/breaches and bystander broadcasts
+  useEffect(() => {
+    if (!latestAlert || latestAlert.status === 'NORMAL') return;
+    const key = `${latestAlert.vehicle_number}:${latestAlert.status}:${latestAlert.zone_id}`;
+    setFeed(prev => {
+      if (prev[0]?.key === key) return prev;
+      return [{
+        key, kind: latestAlert.status, at: latestAlert.timestamp || new Date().toISOString(),
+        title: latestAlert.status === 'VIOLATION_INSIDE' ? `${latestAlert.vehicle_number} entered ${latestAlert.zone_name}` : `${latestAlert.vehicle_number} approaching ${latestAlert.zone_name}`,
+        detail: latestAlert.status === 'VIOLATION_INSIDE'
+          ? 'Incident logged · security notified'
+          : `${Math.round(latestAlert.distance_to_boundary || 0)} m by road · ETA ${Math.round(latestAlert.eta_seconds || 0)} s`,
+      }, ...prev].slice(0, 12);
+    });
+  }, [latestAlert]);
+
+  useEffect(() => {
+    if (!broadcastEvent || !broadcastEvent.title) return;
+    const key = `b:${broadcastEvent.id}:${broadcastEvent.status}`;
+    setFeed(prev => (prev.some(f => f.key === key) ? prev : [{
+      key, kind: 'BROADCAST', at: broadcastEvent.ended_at || broadcastEvent.started_at,
+      title: broadcastEvent.status === 'ACTIVE' ? `Bystander alert: ${broadcastEvent.title}` : `Alert ended: ${broadcastEvent.title}`,
+      detail: `${broadcastEvent.zone_name || 'All zones'} · ${(broadcastEvent.channels || []).join(', ')}`,
+    }, ...prev].slice(0, 12)));
+  }, [broadcastEvent]);
+
+  const feedItems = useMemo(() => {
+    if (feed.length) return feed;
+    return violations.slice(0, 6).map(v => ({
+      key: `v:${v.id}`, kind: v.status === 'RESOLVED' ? 'RESOLVED' : 'VIOLATION_INSIDE', at: v.timestamp,
+      title: `${v.vehicle_number} in ${v.zone_name}`,
+      detail: `${v.status.toLowerCase()} · ${Number(v.speed || 0).toFixed(0)} km/h`,
+    }));
+  }, [feed, violations]);
+
+  const activeZones = zones.filter(z => z.is_active);
+  const located = vehicles.filter(v => v.current_latitude && v.current_longitude);
+  // The latest of a local click and a header search wins.
+  const activeFocus = [focus, focusTarget].filter(Boolean).sort((a, b) => b.at - a.at)[0] || null;
+  const effectiveSelectedId = selectedId === null && focusTarget?.type === 'vehicle' && activeFocus === focusTarget
+    ? focusTarget.item.id : selectedId;
+  const selected = located.find(v => v.id === effectiveSelectedId) || null;
+  const openViolationByVehicle = useMemo(() => {
+    const map = {};
+    violations.filter(v => v.status === 'ACTIVE' || v.status === 'ACKNOWLEDGED').forEach(v => {
+      if (!map[v.vehicle_number]) map[v.vehicle_number] = v;
+    });
+    return map;
+  }, [violations]);
+
+  const queue = useMemo(() => {
+    const rows = located
+      .filter(v => v.current_status !== 'NORMAL' || openViolationByVehicle[v.vehicle_number])
+      .map(v => ({ vehicle: v, violation: openViolationByVehicle[v.vehicle_number], score: riskScore(v) ?? 40 }))
+      .filter(r => queueFilter === 'ALL'
+        || (queueFilter === 'BREACH' && (r.vehicle.current_status === 'VIOLATION_INSIDE' || r.violation))
+        || (queueFilter === 'APPROACH' && r.vehicle.current_status === 'APPROACHING_WARNING'));
+    return rows.sort((a, b) => b.score - a.score);
+  }, [located, openViolationByVehicle, queueFilter]);
+
+  const act = async (violation, action) => {
+    setBusyId(violation.id);
+    try {
+      if (action === 'ack') await acknowledgeViolation(violation.id);
+      else await resolveViolation(violation.id);
+      if (onRefresh) onRefresh();
+      loadAnalytics();
+    } catch (err) {
+      window.alert(err.message || 'Could not update the incident.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const c = analytics?.counters || {};
+  const series = analytics?.series || {};
+  const hours = analytics?.hours || [];
+  const last12 = (arr) => (arr || []).slice(-12);
+  const showBanner = latestAlert?.status === 'VIOLATION_INSIDE' && now - new Date(latestAlert.timestamp || 0).getTime() < 60000;
+
+  return (
+    <div className="relative flex flex-col lg:block lg:h-[calc(100dvh-56px)]">
+      {/* Map canvas */}
+      <div className={`relative h-[58vh] w-full lg:absolute lg:inset-0 lg:h-full gg-map-${basemap}`}>
+        <MapContainer center={DHARWAD_CENTER} zoom={14} zoomControl={false} scrollWheelZoom className="h-full w-full">
+          <BaseLayers mode={basemap} />
+          <MapController zones={zones} focus={activeFocus} mapRef={mapRef} />
+
+          {activeZones.map(zone => (
+            <Polygon key={zone.id} positions={zone.coordinates}
+              pathOptions={{ color: zone.color || '#d4ee55', weight: 2, dashArray: '6 6', fillColor: zone.color || '#d4ee55', fillOpacity: 0.16 }}
+              eventHandlers={{ click: () => setFocus({ type: 'zone', item: zone, at: Date.now() }) }}>
+              <Tooltip permanent direction="center" className="gg-zone-label">{zone.name}</Tooltip>
+            </Polygon>
+          ))}
+
+          {latestAlert?.route_geometry?.length >= 2 && latestAlert.status !== 'NORMAL' && (
+            <Polyline positions={latestAlert.route_geometry}
+              pathOptions={{ color: latestAlert.status === 'VIOLATION_INSIDE' ? '#ff5a4f' : '#f2f3ef', weight: 3, opacity: 0.9, dashArray: '10 8', className: 'gg-route-animated' }} />
+          )}
+
+          {located.map(v => (
+            <Marker key={v.id} position={[v.current_latitude, v.current_longitude]}
+              icon={vehicleIcon(v.current_status, v.current_heading || 0, v.id === effectiveSelectedId)}
+              eventHandlers={{ click: () => setSelectedId(v.id) }}>
+              <Tooltip direction="top" offset={[0, -14]}>
+                <b>{v.vehicle_number}</b> · {(STATUS[v.current_status] || STATUS.NORMAL).label}
+              </Tooltip>
+            </Marker>
+          ))}
+        </MapContainer>
+
+        {/* Map controls */}
+        <div className="absolute bottom-4 right-4 z-[500] flex flex-col gap-1.5 lg:bottom-6 lg:right-[352px]">
+          {[
+            { icon: Plus, label: 'Zoom in', onClick: () => mapRef.current?.zoomIn() },
+            { icon: Minus, label: 'Zoom out', onClick: () => mapRef.current?.zoomOut() },
+            {
+              icon: Crosshair, label: 'Fit all zones', onClick: () => {
+                const pts = activeZones.flatMap(z => z.coordinates || []);
+                if (pts.length) mapRef.current?.flyToBounds(L.latLngBounds(pts), { ...fitPadding(), duration: 0.8 });
+              },
+            },
+            { icon: Layers, label: basemap === 'satellite' ? 'Dark street map' : 'Satellite map', onClick: () => setBasemap(b => (b === 'satellite' ? 'dark' : 'satellite')) },
+            { icon: soundEnabled ? Volume2 : VolumeX, label: soundEnabled ? 'Mute alert sounds' : 'Unmute alert sounds', onClick: () => setSoundEnabled(!soundEnabled) },
+          ].map(({ icon: Icon, label, onClick }) => (
+            <button key={label} type="button" onClick={onClick} title={label} aria-label={label}
+              className="gg-panel flex h-9 w-9 items-center justify-center !rounded-xl text-neutral-200 hover:text-lime-300">
+              <Icon className="h-4 w-4" />
+            </button>
+          ))}
+        </div>
+
+        {/* Breach banner */}
+        {showBanner && (
+          <div className="pointer-events-none absolute left-1/2 top-4 z-[600] w-[min(520px,90%)] -translate-x-1/2 gg-fade-up" role="alert">
+            <div className="flex items-center gap-3 rounded-2xl border border-red-500/40 bg-red-950/85 px-4 py-3 shadow-2xl backdrop-blur">
+              <ShieldAlert className="h-5 w-5 shrink-0 text-red-400" />
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-red-300">Geofence breach</p>
+                <p className="truncate text-sm font-semibold text-white">{latestAlert.vehicle_number} is inside {latestAlert.zone_name}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Selected vehicle */}
+        {selected && (
+          <div className="absolute bottom-4 left-1/2 z-[600] w-[min(440px,92%)] -translate-x-1/2 gg-fade-up lg:bottom-6">
+            <div className="gg-panel p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-white">{selected.vehicle_number}</p>
+                  <p className="text-[11px] text-neutral-400">{selected.driver_name} · {selected.vehicle_type?.toLowerCase()}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${(STATUS[selected.current_status] || STATUS.NORMAL).chip}`}>
+                    {(STATUS[selected.current_status] || STATUS.NORMAL).label}
+                  </span>
+                  <button type="button" onClick={() => { setSelectedId(-1); setFocus(null); }} aria-label="Close vehicle details" className="text-neutral-400 hover:text-white">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-4 gap-3">
+                <Counter icon={Gauge} label="Speed" value={`${Number(selected.current_speed || 0).toFixed(0)} km/h`} />
+                <Counter icon={Navigation} label="Heading" value={`${Math.round(selected.current_heading || 0)}°`} />
+                <Counter icon={MapPin} label="Road dist." value={selected.distance_to_nearest_zone != null ? `${Math.round(selected.distance_to_nearest_zone)} m` : '—'} />
+                <Counter icon={Timer} label="ETA" value={selected.eta_to_nearest_zone != null ? `${Math.round(selected.eta_to_nearest_zone)} s` : '—'} />
+              </div>
+              <p className="mt-2.5 text-[10.5px] text-neutral-500">Last GPS ping {timeAgo(selected.last_ping_time, now)}</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Left column */}
+      <div className="z-[500] space-y-3 p-3 lg:absolute lg:bottom-4 lg:left-4 lg:top-4 lg:w-[340px] lg:overflow-y-auto lg:p-0 gg-scroll">
+        <Panel title="Operations overview" icon={Activity}
+          action={<button type="button" onClick={() => { if (onRefresh) onRefresh(); loadAnalytics(); }} title="Refresh" aria-label="Refresh data" className="text-neutral-500 hover:text-white"><RefreshCw className="h-3.5 w-3.5" /></button>}>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="gg-card p-3">
+              <p className="flex items-center gap-1.5 text-[10.5px] text-neutral-400"><ShieldAlert className="h-3 w-3" />Open incidents</p>
+              <p className="mt-1 text-2xl font-semibold text-white tabular">
+                {c.active_incidents ?? '—'}<span className="text-sm text-neutral-500">/{c.incidents_today ?? 0}</span>
+              </p>
+              <p className="text-[10px] text-neutral-500">active / today</p>
+              <div className="mt-2"><SparkBars values={last12(series.violations)} labels={last12(hours)} color="#ff5a4f" unit=" breaches" /></div>
+            </div>
+            <div className="gg-card p-3">
+              <p className="flex items-center gap-1.5 text-[10.5px] text-neutral-400"><CheckCircle2 className="h-3 w-3" />Fleet compliance</p>
+              <p className="mt-1 text-2xl font-semibold text-white tabular">{c.compliance_percent != null ? `${Math.round(c.compliance_percent)}%` : '—'}</p>
+              <p className="text-[10px] text-neutral-500">vehicles outside zones</p>
+              <div className="mt-2"><SparkBars values={last12(series.warnings)} labels={last12(hours)} color="#f6b545" unit=" warnings" /></div>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel title="Risk queue" icon={AlertTriangle}
+          action={<span className="text-[10.5px] text-neutral-500">by severity</span>}>
+          <div className="mb-2 grid grid-cols-3 gap-1 rounded-lg bg-black/40 p-0.5 text-[11px]">
+            {[['ALL', 'All'], ['BREACH', 'Breaches'], ['APPROACH', 'Approaching']].map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setQueueFilter(id)}
+                className={`rounded-md py-1 font-medium ${queueFilter === id ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}>{label}</button>
+            ))}
+          </div>
+          {queue.length === 0 ? (
+            <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-white/10 px-3 py-4 text-xs text-neutral-400">
+              <CheckCircle2 className="h-4 w-4 text-lime-300" /> All vehicles are clear of restricted zones.
+            </div>
+          ) : (
+            <ul className="space-y-1">
+              {queue.slice(0, 6).map(({ vehicle, violation, score }) => {
+                const st = STATUS[vehicle.current_status] || STATUS.NORMAL;
+                return (
+                  <li key={vehicle.id} className="rounded-xl px-2 py-2 hover:bg-white/[0.04]">
+                    <button type="button" className="flex w-full items-center gap-2.5 text-left"
+                      onClick={() => { setSelectedId(vehicle.id); setFocus({ type: 'vehicle', item: vehicle, at: Date.now() }); }}>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-neutral-200">
+                        <Car className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12px] font-semibold text-white">{vehicle.vehicle_number} · {vehicle.driver_name}</span>
+                        <span className="block truncate text-[10.5px] text-neutral-400">
+                          {vehicle.current_status === 'APPROACHING_WARNING'
+                            ? `Approaching · ${Math.round(vehicle.distance_to_nearest_zone || 0)} m by road`
+                            : `${violation ? `Inside ${violation.zone_name}` : st.label} · ${timeAgo(violation?.timestamp || vehicle.last_ping_time, now)}`}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-1 text-[12px] font-semibold text-white tabular">
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: st.color }} />{score}
+                      </span>
+                    </button>
+                    {violation?.status === 'ACTIVE' && (
+                      <div className="mt-1.5 flex gap-1.5 pl-[42px]">
+                        <button type="button" disabled={busyId === violation.id} onClick={() => act(violation, 'ack')}
+                          className="rounded-lg border border-amber-400/30 px-2.5 py-1 text-[10.5px] font-semibold text-amber-300 hover:bg-amber-400/10 disabled:opacity-50">Acknowledge</button>
+                        <button type="button" disabled={busyId === violation.id} onClick={() => act(violation, 'resolve')}
+                          className="rounded-lg bg-lime-300 px-2.5 py-1 text-[10.5px] font-semibold text-black hover:bg-lime-200 disabled:opacity-50">Resolve</button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Active fleet" icon={Car}
+          action={<span className="text-[10.5px] text-neutral-500">last 24 h</span>}>
+          <div className="flex items-baseline gap-2">
+            <span className="text-2xl font-semibold text-white tabular">{c.tracked_vehicles ?? located.length}</span>
+            <span className="text-[11px] text-neutral-400">vehicles tracked · {c.pings_24h ?? 0} GPS pings</span>
+          </div>
+          <div className="mt-1.5">
+            <LineChart values={series.active_vehicles || []} labels={hours} valueLabel="active vehicles" height={110} />
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2.5 border-t border-white/[0.06] pt-3">
+            <Counter icon={AlertTriangle} label="Warnings" value={c.warnings_24h ?? 0} tone="text-amber-300" />
+            <Counter icon={ShieldAlert} label="Breaches" value={c.breaches_24h ?? 0} tone="text-red-400" />
+            <Counter icon={CheckCircle2} label="Resolved" value={c.resolved_today ?? 0} />
+            <Counter icon={Clock} label="Avg resolve" value={c.mean_minutes_to_resolve != null ? `${c.mean_minutes_to_resolve} m` : '—'} />
+            <Counter icon={Radio} label="Alerts sent" value={c.broadcasts_24h ?? 0} />
+            <Counter icon={MapPin} label="Zones" value={c.active_zones ?? activeZones.length} />
+          </div>
+        </Panel>
+      </div>
+
+      {/* Right column */}
+      <div className="z-[500] space-y-3 p-3 pt-0 lg:absolute lg:bottom-4 lg:right-4 lg:top-4 lg:w-[320px] lg:overflow-y-auto lg:p-0 gg-scroll">
+        <Panel title="Live feed" icon={Activity}
+          action={<span className="flex items-center gap-1.5 text-[10.5px] text-lime-300"><span className="h-1.5 w-1.5 rounded-full bg-lime-300 pulsing-lime" />live</span>}>
+          {feedItems.length === 0 ? (
+            <p className="text-xs text-neutral-400">Warnings, breaches and bystander alerts appear here as they happen.</p>
+          ) : (
+            <ul className="space-y-2">
+              {feedItems.map(item => {
+                const Icon = item.kind === 'VIOLATION_INSIDE' ? ShieldAlert : item.kind === 'BROADCAST' ? Radio : item.kind === 'RESOLVED' ? CheckCircle2 : AlertTriangle;
+                const tone = item.kind === 'VIOLATION_INSIDE' ? 'text-red-400 bg-red-500/10' : item.kind === 'BROADCAST' ? 'text-lime-300 bg-lime-300/10' : item.kind === 'RESOLVED' ? 'text-neutral-300 bg-white/5' : 'text-amber-300 bg-amber-400/10';
+                return (
+                  <li key={item.key} className="flex gap-2.5 gg-fade-up">
+                    <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="h-3.5 w-3.5" /></span>
+                    <span className="min-w-0">
+                      <span className="block text-[12px] font-medium leading-snug text-neutral-100">{item.title}</span>
+                      <span className="block text-[10.5px] text-neutral-500">{item.detail} · {timeAgo(item.at, now)}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Geofences" icon={MapPin} action={<span className="text-[10.5px] text-neutral-500">{activeZones.length} active</span>}>
+          <ul className="space-y-1">
+            {activeZones.map(zone => {
+              const near = located.filter(v => v.nearest_zone === zone.id && v.current_status !== 'NORMAL').length;
+              return (
+                <li key={zone.id}>
+                  <button type="button" onClick={() => setFocus({ type: 'zone', item: zone, at: Date.now() })}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left hover:bg-white/[0.04]">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: zone.color }} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12px] font-medium text-white">{zone.name}</span>
+                      <span className="block truncate text-[10.5px] text-neutral-400">
+                        {ZONE_TYPE_LABEL[zone.zone_type] || 'Zone'} · warns at {Math.round(zone.warning_threshold_meters)} m
+                      </span>
+                    </span>
+                    <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${zone.severity === 'CRITICAL' ? 'bg-red-500/15 text-red-300' : zone.severity === 'HIGH' ? 'bg-amber-400/15 text-amber-300' : 'bg-white/5 text-neutral-300'}`}>
+                      {zone.severity?.toLowerCase()}
+                    </span>
+                    {near > 0 && <span className="text-[10px] text-amber-300 tabular">{near}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {analytics?.violations_by_zone?.length > 0 && (
+            <div className="mt-3 border-t border-white/[0.06] pt-3">
+              <p className="mb-2 text-[10.5px] text-neutral-400">Breaches by zone · 7 days</p>
+              {analytics.violations_by_zone.map(row => {
+                const max = Math.max(...analytics.violations_by_zone.map(r => r.count));
+                return (
+                  <div key={row.zone} className="mb-1.5" title={`${row.zone}: ${row.count}`}>
+                    <div className="flex justify-between text-[10.5px] text-neutral-300"><span className="truncate">{row.zone}</span><span className="tabular">{row.count}</span></div>
+                    <div className="mt-0.5 h-1.5 rounded-full bg-white/[0.06]"><div className="h-1.5 rounded-full bg-lime-300" style={{ width: `${(row.count / max) * 100}%` }} /></div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Legend" icon={Layers}>
+          <ul className="space-y-1.5 text-[11px] text-neutral-300">
+            {Object.entries(STATUS).reverse().map(([key, st]) => (
+              <li key={key} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: st.color }} />{st.label}</li>
+            ))}
+            <li className="flex items-center gap-2"><span className="h-0 w-4 border-t-2 border-dashed border-neutral-300" />Road route to nearest boundary (OSRM)</li>
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  );
+}

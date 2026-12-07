@@ -11,12 +11,13 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { registerUser } from '../api';
+import BrandMark from './BrandMark';
 
 const ROLES = [
   {
     id: 'SECURITY',
     label: 'Security Personnel',
-    description: 'Monitor vehicles, manage incidents',
+    description: 'Monitor vehicles, manage incidents (needs admin approval)',
     icon: Shield,
   },
   {
@@ -28,7 +29,7 @@ const ROLES = [
   {
     id: 'ADMIN',
     label: 'Admin',
-    description: 'Full system management access',
+    description: 'Full system management (needs admin approval)',
     icon: UserCheck,
   },
 ];
@@ -50,6 +51,8 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [vehicleNumber, setVehicleNumber] = useState('');
+  const [smsOptIn, setSmsOptIn] = useState(false);
+  const [pendingMessage, setPendingMessage] = useState('');
 
   // Location capture state
   const [locationStatus, setLocationStatus] = useState('idle'); // idle | loading | success | error
@@ -120,6 +123,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
         phone,
         role,
         vehicle_number: role === 'DRIVER' ? vehicleNumber : '',
+        sms_alerts_opt_in: smsOptIn,
       };
 
       if (capturedLocation) {
@@ -128,7 +132,11 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
       }
 
       const res = await registerUser(payload);
-      onAuthSuccess(res.user);
+      if (res.pending_approval) {
+        setPendingMessage(res.message);
+      } else {
+        onAuthSuccess(res.user);
+      }
     } catch (err) {
       setError(err.message || 'Registration failed. Please check your inputs.');
     } finally {
@@ -147,7 +155,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
           <ArrowLeft className="w-4 h-4" />
           <span>Back</span>
         </button>
-        <span className="text-xl font-black tracking-tighter text-white">GeoGuard</span>
+        <span className="flex items-center gap-2 text-base font-semibold tracking-tight text-white"><BrandMark className="h-7 w-7" />GeoGuard</span>
       </div>
 
       {/* Content */}
@@ -158,7 +166,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
           {step === 1 && (
             <>
               <div>
-                <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+                <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
                   Join as...
                 </h1>
                 <p className="text-sm text-neutral-400 mt-2">
@@ -202,7 +210,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                 type="button"
                 disabled={!role}
                 onClick={handleContinue}
-                className="w-full bg-white hover:bg-neutral-200 disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-sm py-4 rounded-full transition shadow flex items-center justify-center gap-2"
+                className="w-full bg-lime-300 hover:bg-lime-200 disabled:opacity-40 disabled:cursor-not-allowed text-black font-bold text-sm py-4 rounded-full transition shadow flex items-center justify-center gap-2"
               >
                 <span>Continue</span>
                 <ArrowRight className="w-4 h-4" />
@@ -210,11 +218,27 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
             </>
           )}
 
+          {pendingMessage && (
+            <div className="space-y-4">
+              <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">Request sent</h1>
+              <div className="p-4 rounded-2xl bg-neutral-900 border border-amber-700 text-amber-200 text-sm">
+                {pendingMessage}
+              </div>
+              <button
+                type="button"
+                onClick={onGoToLogin}
+                className="w-full bg-lime-300 hover:bg-lime-200 text-black font-bold text-sm py-4 rounded-full transition"
+              >
+                Go to log in
+              </button>
+            </div>
+          )}
+
           {/* ── Step 2: Details Form ── */}
-          {step === 2 && (
+          {step === 2 && !pendingMessage && (
             <>
               <div>
-                <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+                <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
                   {STEP_HEADINGS[role]}
                 </h1>
                 <p className="text-sm text-neutral-400 mt-2">
@@ -290,9 +314,18 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
                   />
-                  <p className="text-[10px] text-neutral-500 mt-1 ml-1">
-                    Saved to your profile. SMS alerts are not enabled in this demo.
-                  </p>
+                  <label className="flex items-start gap-2.5 mt-2.5 ml-1 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={smsOptIn}
+                      onChange={(e) => setSmsOptIn(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 accent-white"
+                    />
+                    <span className="text-[11px] text-neutral-400 leading-snug">
+                      Send me SMS safety alerts when security warns people about a restricted area near me.
+                      You can turn this off any time from your profile.
+                    </span>
+                  </label>
                 </div>
 
                 {/* Optional Location Capture */}
@@ -351,7 +384,9 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                   <input
                     type="password"
                     required
-                    placeholder="••••••••"
+                    minLength={8}
+                    autoComplete="new-password"
+                    placeholder="At least 8 characters, not too common"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
@@ -379,7 +414,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                 <button
                   type="submit"
                   disabled={loading || locationStatus === 'loading'}
-                  className="w-full bg-white hover:bg-neutral-200 disabled:opacity-60 text-black font-bold text-sm py-4 rounded-full transition shadow flex items-center justify-center gap-2 mt-2"
+                  className="w-full bg-lime-300 hover:bg-lime-200 disabled:opacity-60 text-black font-bold text-sm py-4 rounded-full transition shadow flex items-center justify-center gap-2 mt-2"
                 >
                   {loading ? (
                     <>

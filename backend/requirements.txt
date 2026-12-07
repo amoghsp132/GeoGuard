@@ -1,0 +1,18 @@
+# GeoGuard backend (Python 3.12+)
+Django==6.1.2
+djangorestframework==3.18.3
+django-cors-headers==4.9.0
+channels==4.3.2
+daphne==4.2.3
+shapely==2.2.0
+requests==2.34.2
+
+# Production static files (serves the built React app + Django admin assets)
+whitenoise>=6.9,<7
+
+# Web Push alerts to subscribed phones (bystander page)
+pywebpush>=2.0,<3
+
+# Optional:
+#   channels-redis   - only when running more than one Daphne process (GEOGUARD_REDIS_URL)
+#   psycopg[binary]  - only when using PostgreSQL (GEOGUARD_DB_ENGINE=postgres)

@@ -1,0 +1,7 @@
+{
+  "server_url": "http://127.0.0.1:8000",
+  "agent_key": "gga_paste-the-key-shown-once-in-the-dashboard",
+  "poll_seconds": 3,
+  "wifi": { "enabled": true },
+  "ble": { "enabled": true }
+}

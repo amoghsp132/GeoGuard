@@ -2,102 +2,97 @@
 
 ## Project outline
 
-GeoGuard is a GPS-based restricted-area warning and vehicle incident-monitoring prototype. It is advisory software, not a physical barrier or safety-certified alert system.
+GeoGuard is a GPS-based restricted-area warning, vehicle incident-monitoring and bystander-alerting system for properties. It is advisory software, not a physical barrier or a safety-certified alert system.
 
 ### Architecture
 
-- **Frontend:** React and Vite application in `frontend/`.
+- **Frontend:** React and Vite application in `frontend/` (served by Django in production).
 - **Backend:** Django REST Framework and Django Channels application in `backend/`.
-- **Storage:** SQLite records users, restricted-zone polygons, vehicle telemetry, warnings, and violations.
-- **Routing:** OSRM is used by vehicle tracking for road-distance and ETA estimates; behavior when OSRM is unavailable should be checked.
-- **Live updates:** WebSockets carry driver/security dashboard alerts.
+- **Storage:** SQLite (or PostgreSQL) records users, sessions, zones, telemetry, warnings, violations, broadcasts, SMS deliveries, push subscriptions and beacon agents.
+- **Routing:** OSRM gives road distance and ETA; a circuit breaker falls back to a distance estimate when OSRM is down.
+- **Live updates:** WebSockets for the security dashboard, driver HUD and the public alert stream.
+- **Beacon agent:** `beacon_agent/` runs on a Windows PC near a zone and drives its Wi-Fi hotspot name and BLE advertisement.
 
 ### Main user-facing areas
 
-1. **Landing page and nearby-warning demo**
-   - Visitors can opt in to browser GPS monitoring without signing in.
-   - The browser checks active zone polygons and straight-line boundary distance locally; it does not send this demo's GPS fixes to the API.
-   - The page can show a warning, play a tone, and request a local browser notification. Preview notification tests the notification path without GPS movement.
-   - Requires location permission and a secure context (HTTPS or localhost); background behavior depends on the browser and operating system.
-2. **Login, signup, and roles**
-   - Account login and registration support admin, security, and driver roles.
-   - Demo credentials are stored separately in `testcred.txt`.
-3. **Driver HUD and route simulation**
-   - Shows vehicle state and warning information.
-   - Preset routes can send simulated vehicle coordinates to the backend.
-4. **Restricted Zone Studio**
-   - Creates and manages active/inactive zone polygons, warning thresholds, severity, type, and color.
-5. **Security dashboard**
-   - Displays zones, tracked vehicles, system statistics, and live incident updates.
-6. **Audit trail**
-   - Lists recorded violations and provides acknowledgement, resolution, filtering, and export workflows.
+1. **Landing page:** live alert banner, account-free on-phone GPS warning (checks zones locally, sends nothing to the server).
+2. **Login, sign-up and roles:** token sessions; drivers self-register; security/admin sign-ups need admin approval; lockout after repeated failures. Test credentials are only in `cred.txt`, never in the UI.
+3. **Driver HUD and route simulator:** drivers report only their own vehicle; staff can simulate any vehicle.
+4. **Geofence Studio:** validated polygons, thresholds, severity, colour, activation.
+5. **Security dashboard:** zones, vehicles, statistics, live incidents.
+6. **Bystander Alerts:** one-to-many alerts (web, push, SMS, Wi-Fi, BLE), automatic alerts on breaches, beacon agent management, delivery status, history.
+7. **Bystander alert page `/alert/`:** no account, no GPS; live updates, sound/vibration, optional push subscription.
+8. **Audit trail and Admin Panel:** incidents, CSV export, users, login audit, metrics.
 
-### Current boundaries
-
-- The nearby browser demo is opt-in and page-bound. It cannot alert phones that have not opened the site.
-- Local browser notifications are not remote push. Phone numbers are not verified, and SMS delivery is not implemented.
-- BLE beacon scanning and a native BLE receiver app are not implemented.
-- Carrier broadcast, roadside signs, and official emergency-warning integrations are not implemented.
-
-## Existing automated checks
-
-Run from the repository root unless noted:
+## Automated checks
 
 ```powershell
 cd backend
 ..\venv\Scripts\python.exe manage.py test tracking
-```
-
-```powershell
-cd frontend
+cd ..\frontend
 npm run lint
 npm run build
 ```
 
-Current backend tests cover seeded demo login, registration/location validation, the mapped campus polygon, and the simulated approach-to-violation path. Frontend lint/build checks do not replace browser/device testing.
+Backend tests (42) cover: login/tokens/expiry/logout, lockout, role permissions, admin self-lockout protection, zone validation, the approach-to-breach tracking flow, driver vehicle restriction, sign-up approval and consent, SSID/SMS/BLE text limits, phone normalisation, broadcast start/end/supersede/expiry/validation, SMS targeting (opt-in, nearby, deduplication, failures, masking), automatic breach alerts with cooldown, beacon agent protocol, key rotation and disabling, Web Push delivery and expired-subscription cleanup, public endpoints, demo-seed restrictions and the health check.
+
+## Results and performance analysis
+
+Run `python manage.py run_benchmarks` in `backend`. It uses a temporary in-memory database and writes `benchmark_results/results.md` with: geofence classification accuracy (random points and points 1-50 m from the boundary), the breach-detection confusion matrix on the scripted routes (precision, recall, false-positive rate), warning lead distance and time, processing latency per GPS ping (p50/p95/p99, throughput), server-side ping-to-alert latency and bystander-broadcast fan-out time. Record the laptop model with the results; rerun with `--osrm` to include routing-server latency.
 
 ## Real-device and integration test plan
 
-Use an isolated test environment and temporary test zones away from real restricted facilities. Do not use the warnings as a substitute for official safety procedures.
+Use an isolated test environment and temporary test zones away from real restricted facilities.
 
-### 1. Local end-to-end demo
+### 1. Local end-to-end
 
-- Start the backend and frontend and confirm the dashboard, zones, and API load.
-- Sign in with each role from `testcred.txt`; verify the correct dashboard behavior.
-- Run each preset route and confirm normal, approaching, and inside-zone states appear as expected.
-- Confirm warnings and violations reach the security dashboard over WebSocket and appear in the audit trail.
-- Acknowledge and resolve a test incident, then verify the updated status and exported CSV.
+- Run `start_system.bat`; confirm the backend, dashboard, beacon agent window and `http://localhost:8000/alert/` load.
+- Sign in with each role from `cred.txt`; check the tabs each role sees and that drivers cannot open staff data.
+- Run each preset route; confirm normal, approaching and inside states, live incidents and the automatic bystander alert on the breach.
+- Acknowledge and resolve an incident; export the CSV.
+- Five wrong passwords lock the account for 15 minutes; the admin can reset it from Admin Panel.
 
-### 2. Zone management
+### 2. Bystander alerts
 
-- Create a temporary polygon in a safe test location with a known warning threshold.
-- Check inside, outside, boundary, and threshold-distance cases using simulated coordinates.
-- Edit the threshold, deactivate/reactivate the zone, and delete it; confirm the API and map reflect each change.
-- Check malformed polygons and invalid coordinate input are rejected safely.
+- Open `/alert/` on two devices, tap *Enable sound & vibration*, start an alert from the dashboard: both show it within a second; end it: both show "No active alerts".
+- Start a 1-minute alert and confirm it disappears on its own.
+- Start a second alert for the same zone: the first is marked superseded.
+- Stop the backend while `/alert/` is open, restart it: the page reconnects by itself.
 
-### 3. Nearby browser notifications and GPS
+### 3. Wi-Fi beacon (Windows laptop)
 
-- On a desktop browser at `http://localhost:5173`, use **Preview notification** and confirm the permission prompt, tone, in-page status, and local notification behavior.
-- Deny notifications and verify the on-page warning remains usable; test the browser settings path for re-enabling them.
-- For location behavior, serve the frontend and API on HTTPS and use an approved temporary test zone. Grant location permission, test outside/approaching/inside states, then stop monitoring and leave the page.
-- Test notification permission denied, GPS permission denied, unavailable GPS, inaccurate fixes, API failure, and browser tab suspension.
-- Verify no location updates from the public-warning demo are sent to the backend.
+- `beacon_agent\run_agent.bat --self-test` reports Wi-Fi available (the laptop needs a network connection to share).
+- Start an alert with the Wi-Fi channel: within about 5 s the console shows the agent "on air" and phones list the warning as a Wi-Fi network name.
+- End the alert: the hotspot returns to its previous name/password and state.
+- Close the agent window during an alert: the hotspot is restored.
+- Measure range indoors and outdoors with two or three phone models; record distance and how long until the name appears.
 
-### 4. Phone and network pilot
+### 4. BLE beacon
 
-- Use devices on a controlled Wi-Fi network and an HTTPS origin. A plain HTTP LAN IP generally cannot provide phone geolocation or notifications.
-- Ensure `/api` and `/ws` are reverse-proxied to Django, or set `VITE_API_BASE` and `VITE_WS_BASE` before starting/building the frontend.
-- Check firewall rules, API reachability, WebSocket upgrade, browser permissions, screen-lock behavior, battery optimization, and mobile background suspension.
-- Repeat on the actual target browsers and operating systems; record model, OS/browser versions, permission choices, GPS accuracy, and observed delivery delay.
+- Self-test reports Bluetooth LE available.
+- With an alert using BLE, a scanner app (e.g. nRF Connect) shows manufacturer data `0xFFFF` starting with `4747` ("GG"); decode it with the table in `docs/BYSTANDER_ALERTS.md`.
 
-### 5. Data, security, and reliability checks
+### 5. SMS
 
-- Use non-production accounts and rotate/remove demo credentials before any public deployment.
-- Check role authorization, login failure handling, account registration validation, and session/logout behavior.
-- Verify sensitive location data is collected only with consent, transmitted over HTTPS, and retained only as long as needed.
-- Measure GPS boundary accuracy and OSRM distance/ETA against controlled reference routes; test network loss and routing-service failure.
-- Confirm logs, backups, database migrations, and recovery procedures for a deployment environment.
+- With `GEOGUARD_SMS_PROVIDER=console`, an alert to opted-in users logs one message per number.
+- With the Android gateway, send to your own opted-in number; check delivery, the per-recipient status in the console and the masking of numbers.
+- Turn SMS consent off from the header icon; the number is no longer targeted.
 
-### Not included in this test plan
+### 6. Push notifications (HTTPS)
 
-A BLE pilot requires a compatible beacon, an installed native receiver app, Bluetooth permission, a defined beacon payload, and testing against device-specific background scanning limits. Radio equipment and deployment must comply with applicable local rules. It is not a browser-only feature.
+- Serve over HTTPS (or use `localhost`), open `/alert/`, subscribe, close the tab, start an alert: a system notification appears; tapping it opens the alert page.
+- Unsubscribe and confirm no further notifications.
+
+### 7. Phone GPS warning on the landing page
+
+- On HTTPS, allow location; test outside, approaching and inside states with a temporary zone; verify no GPS data is sent to the backend.
+
+### 8. Deployment
+
+- Docker: `docker compose up -d --build` with a test domain; check HTTPS, `/api/health/`, first admin creation, VAPID key generation and that `/api/seed-demo-data/` returns 404.
+- Windows: `run_production.bat` with a production `.env`; `manage.py check --deploy` shows no errors.
+- Back up and restore the database once.
+
+### Not covered
+
+Carrier cell broadcast, FM/AM radio and roadside signs are outside the system (they are operated by authorities or need licensed equipment). A native mobile receiver app for the BLE payload is not included.

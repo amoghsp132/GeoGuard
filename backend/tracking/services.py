@@ -1,5 +1,8 @@
 import math
 import logging
+import threading
+import time
+
 import requests
 from django.conf import settings
 from django.utils import timezone
@@ -88,17 +91,58 @@ def find_nearest_boundary_point(latitude, longitude, polygon_coords):
         return (closest_pt[0], closest_pt[1])
 
 
+def distance_to_zone_meters(latitude, longitude, polygon_coords):
+    """Straight-line metres from a point to a zone (0 inside); None if the zone is invalid."""
+    if not polygon_coords or len(polygon_coords) < 3:
+        return None
+    if is_point_inside_polygon(latitude, longitude, polygon_coords):
+        return 0.0
+    bound_lat, bound_lng = find_nearest_boundary_point(latitude, longitude, polygon_coords)
+    return haversine_distance(latitude, longitude, bound_lat, bound_lng)
+
+
+# OSRM circuit breaker: after a failure, skip OSRM for a short time so that a
+# routing outage cannot make every GPS ping wait for network timeouts.
+_osrm_lock = threading.Lock()
+_osrm_disabled_until = 0.0
+OSRM_RETRY_AFTER_SECONDS = 60
+# Zones further than this (straight line) are not worth a routing query.
+OSRM_MAX_STRAIGHT_LINE_METERS = 5000
+
+
+def _osrm_available():
+    with _osrm_lock:
+        return time.monotonic() >= _osrm_disabled_until
+
+
+def _osrm_mark_failed():
+    global _osrm_disabled_until
+    with _osrm_lock:
+        _osrm_disabled_until = time.monotonic() + OSRM_RETRY_AFTER_SECONDS
+
+
+def _road_estimate(from_lat, from_lng, to_lat, to_lng):
+    straight_line = haversine_distance(from_lat, from_lng, to_lat, to_lng)
+    road_estimate = round(straight_line * 1.28, 1)
+    time_estimate = round(road_estimate / 9.72, 1) if road_estimate > 0 else 0.0
+    return road_estimate, time_estimate, [[from_lat, from_lng], [to_lat, to_lng]], False
+
+
 def query_osrm_road_distance(from_lat, from_lng, to_lat, to_lng):
     """
     Queries the OSRM Routing Engine for actual road-network driving distance (meters),
     estimated duration (seconds), and full route polyline geometry coordinates.
     Falls back gracefully to road-adjusted distance if OSRM is unreachable.
     """
-    osrm_base = getattr(settings, 'OSRM_BASE_URL', 'https://router.project-osrm.org')
+    if (not _osrm_available()
+            or haversine_distance(from_lat, from_lng, to_lat, to_lng) > OSRM_MAX_STRAIGHT_LINE_METERS):
+        return _road_estimate(from_lat, from_lng, to_lat, to_lng)
+
+    osrm_base = getattr(settings, 'OSRM_BASE_URL', 'https://router.project-osrm.org').rstrip('/')
     url = f"{osrm_base}/route/v1/driving/{from_lng},{from_lat};{to_lng},{to_lat}?overview=full&geometries=geojson"
 
     try:
-        resp = requests.get(url, timeout=2.5)
+        resp = requests.get(url, timeout=getattr(settings, 'OSRM_TIMEOUT_SECONDS', 2.5))
         if resp.status_code == 200:
             data = resp.json()
             if data.get('code') == 'Ok' and data.get('routes'):
@@ -109,15 +153,15 @@ def query_osrm_road_distance(from_lat, from_lng, to_lat, to_lng):
                 # Convert [lng, lat] from GeoJSON to Leaflet [lat, lng] format
                 geometry = [[pt[1], pt[0]] for pt in raw_coords]
                 return distance, duration, geometry, True
+            # OSRM answered but found no route: not an outage.
+            return _road_estimate(from_lat, from_lng, to_lat, to_lng)
+        _osrm_mark_failed()
     except Exception as e:
-        logger.debug(f"OSRM query timed out or unavailable ({e}); applying road-network geodesic estimate.")
+        _osrm_mark_failed()
+        logger.info("OSRM unavailable (%s); using road-distance estimate for %ss.", e, OSRM_RETRY_AFTER_SECONDS)
 
-    # High-precision fallback: Great-circle distance * 1.28 road winding factor
-    straight_line = haversine_distance(from_lat, from_lng, to_lat, to_lng)
-    road_estimate = round(straight_line * 1.28, 1)
-    time_estimate = round(road_estimate / 9.72, 1) if road_estimate > 0 else 0.0
-    fallback_geom = [[from_lat, from_lng], [to_lat, to_lng]]
-    return road_estimate, time_estimate, fallback_geom, False
+    # Fallback: great-circle distance * 1.28 road winding factor
+    return _road_estimate(from_lat, from_lng, to_lat, to_lng)
 
 
 def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.0, heading=0.0):
@@ -162,6 +206,7 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
             break
 
     channel_layer = get_channel_layer()
+    new_violation = None
     result_data = {
         'vehicle_id': vehicle.id,
         'vehicle_number': vehicle.vehicle_number,
@@ -192,7 +237,7 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         ).first()
 
         if not recent_violation:
-            violation_record = ViolationLog.objects.create(
+            new_violation = violation_record = ViolationLog.objects.create(
                 vehicle=vehicle,
                 zone=violated_zone,
                 latitude=latitude,
@@ -322,7 +367,8 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
             }
         )
         # 2. Broadcast to specific Driver app channel
-        driver_group = f"driver_{vehicle.vehicle_number.replace('-', '_').replace(' ', '_')}"
+        from .consumers import driver_group_name
+        driver_group = driver_group_name(vehicle.vehicle_number)
         async_to_sync(channel_layer.group_send)(
             driver_group,
             {
@@ -330,5 +376,15 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
                 "payload": result_data
             }
         )
+
+    # 3. Warn bystanders around the zone (web/push by default; see settings).
+    if new_violation is not None:
+        try:
+            from .alerts.service import auto_broadcast_for_violation
+            broadcast = auto_broadcast_for_violation(new_violation)
+            if broadcast is not None:
+                result_data['bystander_broadcast_id'] = broadcast.id
+        except Exception:
+            logger.exception("Automatic bystander broadcast failed")
 
     return result_data

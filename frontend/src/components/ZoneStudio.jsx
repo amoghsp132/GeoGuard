@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { MapContainer, TileLayer, Polygon, Marker, useMapEvents } from 'react-leaflet';
+import { MapContainer, Polygon, Marker, useMapEvents } from 'react-leaflet';
+import BaseLayers from './map/BaseLayers';
 import L from 'leaflet';
 import { 
   Plus, 
@@ -92,6 +93,7 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
       onRefreshZones && onRefreshZones();
     } catch (err) {
       console.error('Error saving zone:', err);
+      alert(err.message || 'Could not save the zone.');
     } finally {
       setSaving(false);
     }
@@ -99,13 +101,21 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
 
   const handleDelete = async (id) => {
     if (window.confirm('Are you sure you want to delete this restricted zone?')) {
-      await deleteZone(id);
+      try {
+        await deleteZone(id);
+      } catch (err) {
+        alert(err.message || 'Could not delete the zone.');
+      }
       onRefreshZones && onRefreshZones();
     }
   };
 
   const handleReseed = async () => {
-    await seedDemoData();
+    try {
+      await seedDemoData();
+    } catch (err) {
+      alert(err.message || 'Could not load the demo zones.');
+    }
     onRefreshZones && onRefreshZones();
   };
 
@@ -145,7 +155,7 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
             {!isDrawing ? (
               <button
                 onClick={() => setIsDrawing(true)}
-                className="bg-white hover:bg-neutral-200 text-black text-xs font-bold px-4 py-2 rounded-full transition shadow flex items-center gap-1.5"
+                className="bg-lime-300 hover:bg-lime-200 text-black text-xs font-bold px-4 py-2 rounded-full transition shadow flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 <span>Draw New Zone</span>
@@ -164,12 +174,9 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
               center={DHARWAD_CENTER}
               zoom={14}
               scrollWheelZoom={true}
-              className="w-full h-full"
+              className="w-full h-full gg-map-satellite"
             >
-              <TileLayer
-                attribution='&copy; OSM'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
+              <BaseLayers mode="satellite" />
 
               <PolygonDrawer
                 isDrawing={isDrawing}
@@ -264,7 +271,7 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
               <button
                 type="submit"
                 disabled={saving || newVertices.length < 3}
-                className="w-full bg-white hover:bg-neutral-200 text-black font-bold text-xs py-3.5 rounded-2xl transition shadow flex items-center justify-center gap-1.5 mt-4"
+                className="w-full bg-lime-300 hover:bg-lime-200 text-black font-bold text-xs py-3.5 rounded-2xl transition shadow flex items-center justify-center gap-1.5 mt-4"
               >
                 <Check className="w-4 h-4" />
                 <span>{saving ? 'Saving...' : 'Save Geofence'}</span>

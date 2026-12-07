@@ -54,12 +54,22 @@ export default function AuditTrail({ violations, onRefresh }) {
   };
 
   const handleAcknowledge = async (id) => {
-    await acknowledgeViolation(id);
+    try {
+      await acknowledgeViolation(id);
+    } catch (err) {
+      alert(err.message || 'Could not acknowledge the incident.');
+      return;
+    }
     onRefresh && onRefresh();
   };
 
   const handleResolve = async (id) => {
-    await resolveViolation(id);
+    try {
+      await resolveViolation(id);
+    } catch (err) {
+      alert(err.message || 'Could not resolve the incident.');
+      return;
+    }
     onRefresh && onRefresh();
   };
 
@@ -74,13 +84,13 @@ export default function AuditTrail({ violations, onRefresh }) {
             Security Incident Audit Trail
           </h2>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Cryptographic timestamped log of all restricted-boundary entries and security responses.
+            Timestamped log of every restricted-zone entry and the security response to it.
           </p>
         </div>
 
         <button
           onClick={exportCSV}
-          className="bg-white hover:bg-neutral-200 text-black text-xs font-bold px-4 py-2.5 rounded-full transition shadow flex items-center gap-1.5"
+          className="bg-lime-300 hover:bg-lime-200 text-black text-xs font-bold px-4 py-2.5 rounded-full transition shadow flex items-center gap-1.5"
         >
           <Download className="w-4 h-4" />
           <span>Export CSV Report</span>
@@ -171,7 +181,7 @@ export default function AuditTrail({ violations, onRefresh }) {
                       {item.status !== 'RESOLVED' && (
                         <button
                           onClick={() => handleResolve(item.id)}
-                          className="bg-white hover:bg-neutral-200 text-black px-3 py-1 rounded-full text-[11px] font-bold"
+                          className="bg-lime-300 hover:bg-lime-200 text-black px-3 py-1 rounded-full text-[11px] font-bold"
                         >
                           Resolve
                         </button>

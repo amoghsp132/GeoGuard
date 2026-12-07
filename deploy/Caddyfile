@@ -1,0 +1,12 @@
+# Caddy obtains and renews HTTPS certificates automatically for a public
+# domain (ports 80/443 must reach this machine). With GEOGUARD_DOMAIN=localhost
+# it uses a local certificate for testing.
+{$GEOGUARD_DOMAIN:localhost} {
+	encode zstd gzip
+	reverse_proxy geoguard:8000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+		-Server
+	}
+}

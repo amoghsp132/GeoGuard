@@ -6,8 +6,9 @@ import {
   Loader2
 } from 'lucide-react';
 import { loginUser } from '../api';
+import BrandMark from './BrandMark';
 
-export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }) {
+export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, onAuthSuccess }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -29,7 +30,8 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
   };
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col font-sans">
+    <div className="min-h-screen bg-black text-white font-sans grid lg:grid-cols-[1fr_1.05fr]">
+     <div className="flex flex-col">
       {/* Top Nav */}
       <div className="max-w-xl mx-auto w-full flex items-center justify-between px-4 sm:px-6 pt-5 pb-3">
         <button
@@ -39,7 +41,7 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
           <ArrowLeft className="w-4 h-4" />
           <span>Back to GeoGuard</span>
         </button>
-        <span className="text-xl font-black tracking-tighter text-white">GeoGuard</span>
+        <span className="flex items-center gap-2 text-base font-semibold tracking-tight text-white"><BrandMark className="h-7 w-7" />GeoGuard</span>
       </div>
 
       {/* Main Form */}
@@ -47,13 +49,20 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
         <div className="max-w-md w-full mx-auto space-y-6">
 
           <div>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
-              What's your account?
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-white">
+              Sign in
             </h1>
             <p className="text-sm text-neutral-400 mt-2">
-              Sign in to access your GeoGuard dashboard.
+              Security, administrator and driver accounts.
             </p>
           </div>
+
+          {notice && !error && (
+            <div className="p-3.5 rounded-2xl bg-neutral-900 border border-amber-700 text-amber-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{notice}</span>
+            </div>
+          )}
 
           {/* Error notification */}
           {error && (
@@ -72,7 +81,10 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
               <input
                 type="text"
                 required
-                placeholder="e.g. admin or driver"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Enter your username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-white transition placeholder:text-neutral-600"
@@ -86,6 +98,7 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -96,7 +109,7 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-white hover:bg-neutral-200 disabled:opacity-60 text-black font-bold text-sm py-4 rounded-full transition shadow flex items-center justify-center gap-2 mt-2"
+              className="w-full bg-lime-300 hover:bg-lime-200 disabled:opacity-60 text-black font-bold text-sm py-4 rounded-full transition shadow flex items-center justify-center gap-2 mt-2"
             >
               {loading ? (
                 <>
@@ -132,6 +145,35 @@ export default function LoginPage({ onGoToSignup, onGoToLanding, onAuthSuccess }
       <div className="text-center text-[11px] text-neutral-600 py-3">
         SDMCET Dharwad • CSE Major Project
       </div>
+     </div>
+
+      <aside className="relative hidden overflow-hidden border-l border-white/[0.06] bg-neutral-950 lg:block">
+        <div className="absolute inset-0 gg-grid-bg" />
+        <div className="absolute -right-24 top-1/4 h-96 w-96 rounded-full bg-lime-300/10 blur-3xl" />
+        <div className="relative flex h-full flex-col justify-between p-12">
+          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-lime-300/25 bg-lime-300/[0.07] px-3 py-1 text-[12px] text-lime-300">
+            <span className="h-1.5 w-1.5 rounded-full bg-lime-300 pulsing-lime" /> Operations console
+          </span>
+          <div>
+            <h2 className="max-w-md text-3xl font-semibold leading-tight tracking-tight text-white">
+              Every vehicle, every perimeter, every alert on one live map.
+            </h2>
+            <ul className="mt-8 space-y-4 text-sm text-neutral-300">
+              {[
+                ['Road-aware warnings', 'Distance and ETA measured along real roads.'],
+                ['Breaches in under a second', 'Live incidents with acknowledge and resolve.'],
+                ['Warn everyone nearby', 'Alert page, push, SMS, Wi-Fi and BLE beacons.'],
+              ].map(([title, text]) => (
+                <li key={title} className="flex gap-3">
+                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-lime-300" />
+                  <span><span className="font-semibold text-white">{title}.</span> <span className="text-neutral-400">{text}</span></span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p className="text-[12px] text-neutral-500">SDM College of Engineering and Technology, Dharwad · Department of CSE</p>
+        </div>
+      </aside>
     </div>
   );
 }

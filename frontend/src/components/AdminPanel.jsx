@@ -15,9 +15,19 @@ import {
   BarChart3,
   Map
 } from 'lucide-react';
-import { fetchZones, fetchVehicles, deleteZone } from '../api';
+import {
+  apiFetch,
+  createAdminUser,
+  deleteAdminUser,
+  deleteZone,
+  fetchAdminMetrics,
+  fetchAdminUsers,
+  fetchVehicles,
+  fetchZones,
+  toggleZoneActive,
+  updateAdminUser,
+} from '../api';
 
-const API_BASE = 'http://localhost:8000/api';
 
 // ── Shared loading spinner ──────────────────────────────────────────────────
 function Spinner() {
@@ -53,10 +63,8 @@ function UsersTab() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${API_BASE}/admin/users/`);
-      if (!res.ok) throw new Error('Failed to load users');
-      const data = await res.json();
-      setUsers(Array.isArray(data) ? data : data.results || []);
+      const data = await fetchAdminUsers();
+      setUsers(Array.isArray(data) ? data : data.users || data.results || []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -68,34 +76,59 @@ function UsersTab() {
 
   const handleRoleChange = async (userId, newRole) => {
     try {
-      await fetch(`${API_BASE}/admin/users/${userId}/`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: newRole }),
-      });
+      await updateAdminUser(userId, { role: newRole });
       loadUsers();
     } catch (err) {
       alert('Failed to update role: ' + err.message);
+      loadUsers();
     }
   };
 
   const handleToggleActive = async (userId, current) => {
     try {
-      await fetch(`${API_BASE}/admin/users/${userId}/`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_active: !current }),
-      });
+      await updateAdminUser(userId, { is_active: !current });
       loadUsers();
     } catch (err) {
       alert('Failed to toggle status: ' + err.message);
     }
   };
 
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [newUser, setNewUser] = useState({ username: '', full_name: '', password: '', role: 'SECURITY', phone: '', assigned_vehicle_number: '' });
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    setCreating(true);
+    setCreateError('');
+    try {
+      await createAdminUser(newUser);
+      setNewUser({ username: '', full_name: '', password: '', role: 'SECURITY', phone: '', assigned_vehicle_number: '' });
+      setShowCreate(false);
+      loadUsers();
+    } catch (err) {
+      setCreateError(err.message);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleResetPassword = async (userId, username) => {
+    const password = window.prompt(`New password for "${username}" (at least 8 characters, not a common password):`);
+    if (!password) return;
+    try {
+      await updateAdminUser(userId, { password });
+      alert(`Password updated. ${username} has been signed out everywhere.`);
+    } catch (err) {
+      alert('Failed to reset password: ' + err.message);
+    }
+  };
+
   const handleDelete = async (userId, username) => {
     if (!window.confirm(`Delete user "${username}"? This cannot be undone.`)) return;
     try {
-      await fetch(`${API_BASE}/admin/users/${userId}/`, { method: 'DELETE' });
+      await deleteAdminUser(userId);
       loadUsers();
     } catch (err) {
       alert('Failed to delete user: ' + err.message);
@@ -120,6 +153,53 @@ function UsersTab() {
           Refresh
         </button>
       </div>
+
+      {showCreate ? (
+        <form onSubmit={handleCreate} className="rounded-2xl border border-neutral-700 bg-neutral-950 p-4 grid sm:grid-cols-3 gap-2.5">
+          <input required placeholder="Username" value={newUser.username} autoComplete="off"
+            onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
+            className="bg-black border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white" />
+          <input placeholder="Full name" value={newUser.full_name}
+            onChange={(e) => setNewUser({ ...newUser, full_name: e.target.value })}
+            className="bg-black border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white" />
+          <input required type="password" minLength={8} placeholder="Temporary password" value={newUser.password} autoComplete="new-password"
+            onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+            className="bg-black border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white" />
+          <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+            className="bg-black border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white">
+            <option value="SECURITY">Security</option>
+            <option value="ADMIN">Admin</option>
+            <option value="DRIVER">Driver</option>
+          </select>
+          <input placeholder="Phone (optional)" value={newUser.phone}
+            onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
+            className="bg-black border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white" />
+          {newUser.role === 'DRIVER' ? (
+            <input placeholder="Vehicle number" value={newUser.assigned_vehicle_number}
+              onChange={(e) => setNewUser({ ...newUser, assigned_vehicle_number: e.target.value })}
+              className="bg-black border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono" />
+          ) : <span />}
+          {createError && <p className="sm:col-span-3 text-xs text-red-400">{createError}</p>}
+          <div className="sm:col-span-3 flex gap-2">
+            <button type="submit" disabled={creating}
+              className="bg-white text-black text-xs font-bold px-4 py-2 rounded-lg disabled:opacity-60">
+              {creating ? 'Creating…' : 'Create account'}
+            </button>
+            <button type="button" onClick={() => setShowCreate(false)} className="text-xs text-neutral-400 px-3">Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <button type="button" onClick={() => setShowCreate(true)}
+          className="text-xs font-bold border border-neutral-700 text-white hover:border-neutral-500 px-3 py-2 rounded-lg">
+          + Add user (security staff, admins, drivers)
+        </button>
+      )}
+
+      {users.some(u => !u.is_active) && !loading && (
+        <p className="text-[11px] text-amber-300">
+          Inactive accounts include security/admin sign-ups waiting for approval. Click Activate to approve.
+        </p>
+      )}
 
       {loading && <Spinner />}
       {error && (
@@ -187,6 +267,15 @@ function UsersTab() {
                         {u.is_active ? 'Deactivate' : 'Activate'}
                       </button>
 
+                      {/* Reset password */}
+                      <button
+                        onClick={() => handleResetPassword(u.id, u.username)}
+                        className="text-[10px] font-bold px-2 py-1 rounded-lg border border-neutral-700 text-neutral-300 hover:bg-neutral-800 transition"
+                        title="Set a new password"
+                      >
+                        Reset password
+                      </button>
+
                       {/* Delete */}
                       <button
                         onClick={() => handleDelete(u.id, u.username)}
@@ -227,12 +316,10 @@ function AuditLogsTab() {
     setLoading(true);
     setError('');
     try {
-      let url = `${API_BASE}/admin/audit-logs/?limit=${LIMIT}&offset=${newOffset}`;
-      if (newFilter) url += `&status=${newFilter}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Failed to load audit logs');
-      const data = await res.json();
-      const results = Array.isArray(data) ? data : data.results || [];
+      let url = `/admin/audit-logs/?limit=${LIMIT}&offset=${newOffset}`;
+      if (newFilter) url += `&status=${encodeURIComponent(newFilter)}`;
+      const data = await apiFetch(url);
+      const results = Array.isArray(data) ? data : data.logs || data.results || [];
       if (newOffset === 0) {
         setLogs(results);
       } else {
@@ -385,9 +472,7 @@ function MetricsTab() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${API_BASE}/admin/metrics/`);
-      if (!res.ok) throw new Error('Failed to load metrics');
-      const data = await res.json();
+      const data = await fetchAdminMetrics();
       setMetrics(data);
     } catch (err) {
       setError(err.message);
@@ -558,11 +643,7 @@ function ZoneAdminTab() {
 
   const handleToggleZoneActive = async (zoneId, isActive) => {
     try {
-      await fetch(`${API_BASE}/zones/${zoneId}/`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_active: !isActive }),
-      });
+      await toggleZoneActive(zoneId, !isActive);
       loadData();
     } catch (err) {
       alert('Failed to toggle zone: ' + err.message);

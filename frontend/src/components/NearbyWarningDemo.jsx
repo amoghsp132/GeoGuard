@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Bell, BellOff, MapPin, Radio, Square } from 'lucide-react';
-import { fetchZones, playAlertTone } from '../api';
+import { ALERT_PAGE_URL, fetchPublicZones, playAlertTone } from '../api';
 
 function isInsideZone(latitude, longitude, coordinates) {
   let inside = false;
@@ -172,7 +172,7 @@ export default function NearbyWarningDemo() {
 
     try {
       await requestNotificationPermission();
-      const zones = await fetchZones();
+      const zones = await fetchPublicZones();
       zonesRef.current = zones;
       if (!zones.some(zone => zone.is_active)) {
         setError('There are no active restricted zones to monitor. Add or activate a zone in the dashboard first.');
@@ -242,8 +242,9 @@ export default function NearbyWarningDemo() {
               can show a browser notification. No account or phone number is needed.
             </p>
             <p className="mt-2 text-xs leading-relaxed text-neutral-400">
-              This is an opt-in demo, not a broadcast: it cannot alert phones that have not opened the page. Location works
-              only on HTTPS or localhost, and browser background behavior varies.
+              This check runs on your phone and sends no location to the server. Location works only on HTTPS or
+              localhost, and browser background behavior varies. For security-issued alerts that need no GPS at all,
+              open the <a href={ALERT_PAGE_URL} className="underline underline-offset-2 text-neutral-200">live alert page</a>.
             </p>
           </div>
 

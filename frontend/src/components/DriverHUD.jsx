@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MapContainer, TileLayer, Polygon, Polyline, Marker, useMapEvents } from 'react-leaflet';
+import { MapContainer, Polygon, Polyline, Marker, useMapEvents } from 'react-leaflet';
+import BaseLayers from './map/BaseLayers';
 import L from 'leaflet';
 import { 
   Navigation, 
@@ -66,6 +67,7 @@ export default function DriverHUD({
   const [isOnline, setIsOnline] = useState(true);
   const [deviceGpsActive, setDeviceGpsActive] = useState(false);
   const [deviceGpsError, setDeviceGpsError] = useState('');
+  const [pingError, setPingError] = useState('');
   const [deviceCoords, setDeviceCoords] = useState(null);
   const [deviceAccuracy, setDeviceAccuracy] = useState(null);
   const watchIdRef = useRef(null);
@@ -135,6 +137,7 @@ export default function DriverHUD({
         heading: heading
       });
 
+      setPingError('');
       if (resp) {
         setHudState(prev => ({
           ...prev,
@@ -165,6 +168,7 @@ export default function DriverHUD({
       }
     } catch (err) {
       console.error('Error sending GPS ping:', err);
+      setPingError(err.message || 'Could not send the GPS update.');
     }
   };
 
@@ -240,6 +244,11 @@ export default function DriverHUD({
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
+      {pingError && (
+        <div className="p-3 rounded-2xl border border-red-800 bg-red-950/50 text-red-300 text-xs" role="alert">
+          {pingError}
+        </div>
+      )}
       
       {/* Driver heads-up banner */}
       <div className={`rounded-3xl p-6 transition-all duration-300 shadow-2xl relative overflow-hidden ${
@@ -390,7 +399,7 @@ export default function DriverHUD({
             className={`w-full py-3 rounded-2xl text-xs font-bold transition flex items-center justify-center gap-2 ${
               deviceGpsActive 
                 ? 'bg-red-600 hover:bg-red-500 text-white' 
-                : 'bg-white hover:bg-neutral-200 text-black'
+                : 'bg-lime-300 hover:bg-lime-200 text-black'
             }`}
           >
             <Radio className="w-4 h-4" />
@@ -452,7 +461,7 @@ export default function DriverHUD({
                   setIsPlaying(true);
                   executeStep(currentStep);
                 }}
-                className="bg-white hover:bg-neutral-200 text-black text-xs font-bold px-5 py-2.5 rounded-full transition flex items-center gap-1.5"
+                className="bg-lime-300 hover:bg-lime-200 text-black text-xs font-bold px-5 py-2.5 rounded-full transition flex items-center gap-1.5"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>Simulate Route</span>
@@ -511,12 +520,9 @@ export default function DriverHUD({
                 center={currentCarPos}
                 zoom={13}
                 scrollWheelZoom={false}
-                className="w-full h-full"
+                className="w-full h-full gg-map-satellite"
               >
-                <TileLayer
-                  attribution='&copy; OSM'
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
+                <BaseLayers mode="satellite" />
                 <MiniMapPinger onMapClick={(lat, lng) => {
                   setIsPlaying(false);
                   setDeviceGpsActive(false);

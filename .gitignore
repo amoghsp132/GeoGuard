@@ -19,3 +19,22 @@ frontend/dist/
 .idea/
 .system_generated/
 *.tmp
+
+# GeoGuard local secrets / runtime state
+.env
+backend/vapid_keys.json
+backend/staticfiles/
+backend/db.sqlite3-wal
+backend/db.sqlite3-shm
+beacon_agent/agent_config.json
+beacon_agent/state/
+
+# Temporary transfer folder (safe to delete)
+.claude-sync/
+
+# Test credentials and local outputs (keep out of the public repo)
+cred.txt
+beacon_agent/beacon_selftest.txt
+backend/benchmark_results/
+report/GeoGuard_Phase1_Report.*
+Claude outputs/

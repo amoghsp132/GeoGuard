@@ -1,0 +1,37 @@
+# Production deployment: HTTPS (Caddy) -> GeoGuard (Daphne).
+#   1. cp .env.example .env  and edit it (domain, secret key, admin account)
+#   2. docker compose up -d --build
+#   3. open https://<your domain>/
+services:
+  geoguard:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      GEOGUARD_ENV: production
+      GEOGUARD_BEHIND_HTTPS_PROXY: "1"
+    volumes:
+      - geoguard-data:/data
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      GEOGUARD_DOMAIN: ${GEOGUARD_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - geoguard
+
+volumes:
+  geoguard-data:
+  caddy-data:
+  caddy-config:
