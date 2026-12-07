@@ -1,0 +1,163 @@
+[
+ {
+  "id": "TC-00",
+  "name": "Server health check",
+  "expected": "200 OK",
+  "actual": "HTTP 200",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-01",
+  "name": "Login with valid credentials",
+  "expected": "Token issued, role returned",
+  "actual": "HTTP 200, token prefix ggt_, role SECURITY",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-02",
+  "name": "Login lockout after repeated wrong passwords",
+  "expected": "Correct password refused while locked",
+  "actual": "wrong attempts [401, 401, 401, 401, 429, 429]; then correct password -> HTTP 429: Too many failed attempts. Try again in about 15 minute(s).",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-03",
+  "name": "Role protection: driver calls admin API",
+  "expected": "403 Forbidden",
+  "actual": "HTTP 403",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-04",
+  "name": "Create zone (valid polygon)",
+  "expected": "201 Created, stored",
+  "actual": "HTTP 201, zone id 4",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-05",
+  "name": "Reject self-intersecting polygon",
+  "expected": "400 with clear message",
+  "actual": "HTTP 400: {\"coordinates\": [\"The zone outline crosses itself. Redraw it without overlapping edges.\"],",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-06",
+  "name": "Normal transit (Route 3, outer bypass)",
+  "expected": "All fixes NORMAL, no incident",
+  "actual": "NORMAL > NORMAL > NORMAL > NORMAL",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-07",
+  "name": "Approach warning before entry (Route 1)",
+  "expected": "APPROACHING_WARNING before VIOLATION_INSIDE",
+  "actual": "NORMAL > NORMAL > APPROA > APPROA > VIOLAT > VIOLAT > VIOLAT > VIOLAT",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-08",
+  "name": "Perimeter breach creates one incident (Route 1)",
+  "expected": "Exactly 1 ACTIVE incident for the vehicle despite 4 inside fixes",
+  "actual": "1 incident(s) for KA-25-EA-1024; 2 total across routes",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-09",
+  "name": "Live updates over WebSocket",
+  "expected": "Security, driver and public streams receive events",
+  "actual": "security ['BROADCAST_UPDATE', 'CONNECTION_ESTABLISHED', 'VEHICLE_UPDATE']; driver ['DRIVER_CONNECTED', 'HUD_ALERT']; public ['BROADCAST', 'SNAPSHOT']",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-10",
+  "name": "Acknowledge then resolve incident",
+  "expected": "ACKNOWLEDGED then RESOLVED with time stamp",
+  "actual": "HTTP 200, 200; resolved_at=set",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-11",
+  "name": "Incidents cannot be deleted via API (audit integrity)",
+  "expected": "405 / 403",
+  "actual": "HTTP 405",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-12",
+  "name": "Automatic bystander alert on breach",
+  "expected": "Public page receives alert without login",
+  "actual": "public WS BROADCAST event: True; active public alerts: 2",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-13",
+  "name": "Manual broadcast on all channels",
+  "expected": "201; SSID and BLE payload generated",
+  "actual": "HTTP 201, ssid='KEEP OUT: Campus Restricted Area', BLE payload 16 bytes",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-15",
+  "name": "SMS respects consent",
+  "expected": "Opted-in user gets SMS; opted-out user does not",
+  "actual": "SMS recipients: ['optin_user']; statuses ['SENT']",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-16",
+  "name": "Wi-Fi SSID length and encoding",
+  "expected": "ASCII, at most 32 bytes, whole words",
+  "actual": "'KEEP OUT: Campus Restricted Area' = 32 bytes",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-14",
+  "name": "Supersede and end broadcast",
+  "expected": "Second alert replaces first; ending clears it",
+  "actual": "first alert status after second: SUPERSEDED; campus alerts live after end: 0",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-17",
+  "name": "Beacon agent key rotation",
+  "expected": "Old key rejected, new key accepted",
+  "actual": "before rotate 200; old key after 401; new key 200",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-18",
+  "name": "Reject out-of-range GPS (lat 95)",
+  "expected": "400 Bad Request",
+  "actual": "HTTP 400",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-19",
+  "name": "Driver cannot report another vehicle",
+  "expected": "403 Forbidden",
+  "actual": "HTTP 403",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-20",
+  "name": "Analytics endpoint",
+  "expected": "Hourly series returned",
+  "actual": "HTTP 200, keys ['hours', 'series', 'counters', 'violations_by_zone', 'generated_at']",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-21",
+  "name": "Public alert page loads without login",
+  "expected": "200, alert page",
+  "actual": "HTTP 200, 14 KB",
+  "result": "PASS"
+ },
+ {
+  "id": "TC-22",
+  "name": "Logout revokes token",
+  "expected": "Token rejected after logout",
+  "actual": "logout 200; reuse -> 401",
+  "result": "PASS"
+ }
+]

@@ -1,0 +1,50 @@
+test_sms_audience_all_and_provider_failure_is_recorded (tracking.tests.BroadcastTests.test_sms_audience_all_and_provider_failure_is_recorded) ... 2026-12-07 13:22:42,372 INFO tracking.alerts.service: Broadcast 1 started (MANUAL) on web,sms by security
+2026-12-07 13:22:42,375 WARNING tracking.alerts.sms: SMS to +91*******210 failed: gateway down
+2026-12-07 13:22:43,376 WARNING tracking.alerts.sms: SMS to +91*******789 failed: gateway down
+ok
+test_sms_goes_only_to_opted_in_users_nearby_once_each (tracking.tests.BroadcastTests.test_sms_goes_only_to_opted_in_users_nearby_once_each) ... 2026-12-07 13:22:45,735 INFO tracking.alerts.service: Broadcast 1 started (MANUAL) on web,sms by security
+2026-12-07 13:22:45,736 INFO tracking.alerts.sms: [SMS console] to=+919876543210 text=GeoGuard ALERT: Keep out: Campus Restricted Area. Restricted campus area: Campus Restricted Area is closed to unauthorised people and vehicles. Do not enter. Follow posted signs and instructions from security staff.
+ok
+test_start_publishes_to_public_and_end_stops_it (tracking.tests.BroadcastTests.test_start_publishes_to_public_and_end_stops_it) ... 2026-12-07 13:22:47,086 INFO tracking.alerts.service: Broadcast 1 started (MANUAL) on web,wifi,ble by security
+2026-12-07 13:22:47,094 INFO tracking.alerts.service: Broadcast 1 ended (ENDED) by security
+2026-12-07 13:22:47,098 WARNING django.request: Conflict: /api/broadcasts/1/end/
+ok
+test_users_can_change_sms_consent (tracking.tests.BroadcastTests.test_users_can_change_sms_consent) ... ok
+test_campus_demo_warns_then_notifies_on_breach (tracking.tests.CampusDemoTests.test_campus_demo_warns_then_notifies_on_breach) ... 2026-12-07 13:22:49,803 INFO tracking.alerts.service: Broadcast 1 started (AUTO_VIOLATION) on web,push by system
+ok
+test_driver_can_only_report_assigned_vehicle (tracking.tests.CampusDemoTests.test_driver_can_only_report_assigned_vehicle) ... 2026-12-07 13:22:51,250 WARNING django.request: Forbidden: /api/vehicles/location/
+ok
+test_location_ping_rejects_out_of_range_coordinates (tracking.tests.CampusDemoTests.test_location_ping_rejects_out_of_range_coordinates) ... 2026-12-07 13:22:52,466 WARNING django.request: Bad Request: /api/vehicles/location/
+ok
+test_location_ping_requires_authentication (tracking.tests.CampusDemoTests.test_location_ping_requires_authentication) ... 2026-12-07 13:22:53,630 WARNING django.request: Unauthorized: /api/vehicles/location/
+ok
+test_location_ping_route_reaches_input_validation (tracking.tests.CampusDemoTests.test_location_ping_route_reaches_input_validation) ... 2026-12-07 13:22:54,840 WARNING django.request: Bad Request: /api/vehicles/location/
+ok
+test_seeded_campus_geofence_uses_mapped_outline (tracking.tests.CampusDemoTests.test_seeded_campus_geofence_uses_mapped_outline) ... ok
+test_demo_seed_can_be_disabled (tracking.tests.PublicEndpointTests.test_demo_seed_can_be_disabled) ... 2026-12-07 13:22:58,305 WARNING django.request: Not Found: /api/seed-demo-data/
+ok
+test_demo_seed_rejected_from_remote_addresses (tracking.tests.PublicEndpointTests.test_demo_seed_rejected_from_remote_addresses) ... 2026-12-07 13:22:59,501 WARNING django.request: Forbidden: /api/seed-demo-data/
+ok
+test_health (tracking.tests.PublicEndpointTests.test_health) ... ok
+test_public_zones_and_alert_page (tracking.tests.PublicEndpointTests.test_public_zones_and_alert_page) ... ok
+test_push_subscription_requires_configuration_and_valid_data (tracking.tests.PublicEndpointTests.test_push_subscription_requires_configuration_and_valid_data) ... 2026-12-07 13:23:03,691 ERROR django.request: Service Unavailable: /api/public/push/subscribe/
+ok
+test_driver_registration_saves_phone_location_and_consent (tracking.tests.RegistrationTests.test_driver_registration_saves_phone_location_and_consent) ... ok
+test_registration_rejects_weak_password_missing_phone_or_bad_location (tracking.tests.RegistrationTests.test_registration_rejects_weak_password_missing_phone_or_bad_location) ... 2026-12-07 13:23:03,897 WARNING django.request: Bad Request: /api/auth/register/
+2026-12-07 13:23:03,897 WARNING django.request: Bad Request: /api/auth/register/
+2026-12-07 13:23:03,898 WARNING django.request: Bad Request: /api/auth/register/
+ok
+test_staff_registration_requires_admin_approval (tracking.tests.RegistrationTests.test_staff_registration_requires_admin_approval) ... 2026-12-07 13:23:04,512 WARNING django.request: Forbidden: /api/auth/login/
+ok
+test_ble_payload_round_trip_fits_windows_limit (tracking.tests.TextAndPhoneTests.test_ble_payload_round_trip_fits_windows_limit) ... ok
+test_phone_normalisation (tracking.tests.TextAndPhoneTests.test_phone_normalisation) ... ok
+test_sms_text_is_gsm_safe (tracking.tests.TextAndPhoneTests.test_sms_text_is_gsm_safe) ... ok
+test_ssid_is_ascii_and_at_most_32_bytes (tracking.tests.TextAndPhoneTests.test_ssid_is_ascii_and_at_most_32_bytes) ... ok
+test_push_delivery_and_expired_subscription_cleanup (tracking.tests.WebPushTests.test_push_delivery_and_expired_subscription_cleanup) ... 2026-12-07 13:23:05,717 INFO tracking.alerts.service: Broadcast 1 started (MANUAL) on web,push by security
+ok
+
+----------------------------------------------------------------------
+Ran 43 tests in 53.440s
+
+OK
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
