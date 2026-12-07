@@ -1,0 +1,37 @@
+GEOGUARD POSTER - AI PROMPTS
+Attach the college poster template image along with Prompt A.
+
+=== PROMPT A: FULL POSTER ===
+
+Create a portrait academic project poster (A1, 594 x 841 mm, high resolution) that follows the attached template exactly: same layout, same box positions, same colour scheme (royal blue header and footer bands, orange, teal and blue box headers, light blue-grey box bodies, light grey-blue background), clean flat vector style, sans-serif fonts (Montserrat for headings, Open Sans for body). All text must be spelled exactly as given below. No extra text, no lorem ipsum.
+
+HEADER (white text on blue band, logo placeholder circles on the left and right):
+Title: "GeoGuard: Road-Network-Aware GPS Geofencing for Restricted-Area Vehicle Warning"
+Tagline: "Warn drivers before the boundary. Alert security on a breach. Notify everyone nearby."
+Authors: "Amogh S Patil · Aryan Shetty · Dharesh Dodmani · Neha B Hunshikatti"
+Guide: "Under the guidance of Dr. S. B. Kulkarni"
+Department line: "Dept. of Computer Science and Engineering | SDM College of Engineering & Technology, Dharwad, Karnataka, India"
+
+ROW 1, three boxes:
+1) ABSTRACT (orange header): "GeoGuard warns drivers before they reach a restricted area, alerts security the moment a vehicle enters one, and notifies people nearby without needing their number or an app. Each GPS update gets a point-in-polygon check and a road-distance check."
+2) INTRODUCTION (teal header, lightbulb icon), bullets: "Barriers and guards give no early warning" / "People nearby are never told about a breach" / "A low-cost software layer fixes both"
+3) IMPLEMENTATION (blue header, gear icon), bullets: "Django, Channels, Shapely, OSRM" / "React, Leaflet, SQLite, Docker" / "Phones for GPS, laptop as Wi-Fi + Bluetooth beacon"
+
+ROW 2:
+Left narrow box OBJECTIVES (blue header, target icon), bullets: "Polygon restricted zones" / "Warn before the boundary" / "Real-time security alerts" / "Notify bystanders, no sign-up" / "Secure, tested, deployable". Below it an illustration of a smartphone showing a red "Restricted area ahead" warning with a map pin and a shield.
+Right wide panel METHODOLOGY / SYSTEM ARCHITECTURE (blue header): a vertical flowchart of four boxes connected by arrows: "GPS update from driver's phone" -> "Check inside zone (point-in-polygon)" -> "Road distance + ETA (OSRM)" -> "Normal / Warning / Violation". From the last box, arrows to five small icons labelled "Web page", "Push", "SMS", "Wi-Fi name", "Bluetooth". To the right of the flowchart, a small horizontal timeline of coloured squares (green, green, amber, amber, red, red) labelled "Route 1: warning, then breach", and a 2x2 confusion matrix with values 7, 0, 0, 10 labelled "Zero false alarms".
+
+ROW 3, three boxes:
+1) CONCLUSION (blue header), bullets: "Every test breach caught, zero false alarms" / "Drivers warned up to 37.5 s before entry" / "Five alert channels, four need no account"
+2) FUTURE SCOPE (orange header, lightbulb icon), bullets: "Field trial with real vehicles" / "Official cell-broadcast integration" / "Native app and gate sirens"
+3) REFERENCES (blue header), numbered: "1. Luxen & Vetter, OSRM, ACM SIGSPATIAL 2011" / "2. Hormann & Agathos, Point in Polygon, 2001" / "3. Merry & Bettinger, Smartphone GPS Accuracy, PLoS ONE 2019"
+
+ROW 4, a full-width strip titled RESULTS AT A GLANCE with six large numbers and small labels: "100% zone accuracy", "1.0 precision & recall", "37.5 s warning lead", "~4 ms per GPS update", "67 ms alert to 100 phones", "43/43 tests passed". At the right end of the strip, three small round badges "SDG 9", "SDG 11", "SDG 16" and a square QR-code placeholder.
+
+FOOTER: plain blue band.
+
+=== PROMPT B: ILLUSTRATION ONLY ===
+
+Flat vector illustration, white background, blue and orange palette matching an academic poster: a smartphone in a car dashboard holder showing a map with a red restricted-zone polygon and a warning banner "Restricted area ahead", a shield with a map pin, and small Wi-Fi and Bluetooth signal waves radiating from a laptop. Clean, minimal, no other text.
+
+Tip: check every name and number the AI writes. To fix text, say: "Keep the layout, fix only the text in the ... box to: ..."
