@@ -348,6 +348,15 @@ export default function LiveMap({
                 <Counter icon={MapPin} label={selected.subject_type === 'PERSON' ? 'Distance' : 'Road dist.'} value={selected.distance_to_nearest_zone != null ? `${Math.round(selected.distance_to_nearest_zone)} m` : '—'} />
                 <Counter icon={Timer} label="ETA" value={selected.eta_to_nearest_zone != null ? `${Math.round(selected.eta_to_nearest_zone)} s` : '—'} />
               </div>
+              {selected.subject_type !== 'PERSON' && selected.distance_to_nearest_zone != null && selected.straight_distance_to_nearest_zone != null
+                && selected.current_status !== 'VIOLATION_INSIDE' && (
+                <p className="mt-2.5 text-[11px] text-neutral-300">
+                  To {selected.nearest_zone_name || 'nearest barred zone'}: <b>{Math.round(selected.distance_to_nearest_zone)} m by road</b>
+                  {' '}vs {Math.round(selected.straight_distance_to_nearest_zone)} m straight line
+                  {selected.straight_distance_to_nearest_zone > 0 ? ` (×${(selected.distance_to_nearest_zone / selected.straight_distance_to_nearest_zone).toFixed(2)})` : ''}
+                  {selected.distance_method ? ` · ${selected.distance_method}` : ''}
+                </p>
+              )}
               <p className="mt-2.5 text-[10.5px] text-neutral-500">Last GPS ping {timeAgo(selected.last_ping_time, now)}</p>
             </div>
           </div>
@@ -403,7 +412,7 @@ export default function LiveMap({
                         <span className="block truncate text-[12px] font-semibold text-white">{vehicle.driver_name} · {vehicle.vehicle_number}{vehicle.access_role_name ? ` · ${vehicle.access_role_name}` : ''}</span>
                         <span className="block truncate text-[10.5px] text-neutral-400">
                           {vehicle.current_status === 'APPROACHING_WARNING'
-                            ? `Approaching · ${Math.round(vehicle.distance_to_nearest_zone || 0)} m${vehicle.subject_type === 'PERSON' ? '' : ' by road'}`
+                            ? `Approaching · ${Math.round(vehicle.distance_to_nearest_zone || 0)} m${vehicle.subject_type === 'PERSON' ? '' : ` by road${vehicle.straight_distance_to_nearest_zone != null ? ` (${Math.round(vehicle.straight_distance_to_nearest_zone)} m straight)` : ''}`}`
                             : `${violation ? `Inside ${violation.zone_name}` : st.label} · ${timeAgo(violation?.timestamp || vehicle.last_ping_time, now)}`}
                         </span>
                       </span>

@@ -83,13 +83,14 @@ export default function DriverHUD({
 
   const [hudState, setHudState] = useState({
     status: 'NORMAL',
-    speed: 42.0,
-    heading: 135.0,
-    distance_to_boundary: 1250,
-    eta_seconds: 140,
-    zone_name: 'Dharwad Cantonment Security Zone',
+    speed: 0,
+    heading: 0,
+    distance_to_boundary: null,
+    straight_distance: null,
+    eta_seconds: null,
+    zone_name: '',
     alert_message: null,
-    is_osrm_calculated: true,
+    is_osrm_calculated: false,
   });
 
   const activeRoute = presetRoutes.find(r => r.id === selectedRouteId) || presetRoutes[0];
@@ -104,6 +105,7 @@ export default function DriverHUD({
         ...prev,
         status: driverAlert.status,
         distance_to_boundary: driverAlert.distance_to_boundary,
+        straight_distance: driverAlert.straight_distance_meters ?? null,
         eta_seconds: driverAlert.eta_seconds,
         zone_name: driverAlert.zone_name || prev.zone_name,
         alert_message: driverAlert.alert_message,
@@ -148,6 +150,7 @@ export default function DriverHUD({
           ...prev,
           status: resp.status,
           distance_to_boundary: resp.distance_to_boundary,
+          straight_distance: resp.straight_distance_meters ?? null,
           eta_seconds: resp.eta_seconds,
           zone_name: resp.zone_name || prev.zone_name,
           access_reason: resp.access_reason || '',
@@ -326,7 +329,7 @@ export default function DriverHUD({
                   ) : (
                     <>
                       <ShieldCheck className="w-3.5 h-3.5 inline text-white" />
-                      <span>WITHIN ACCESS RIGHTS</span>
+                      <span>ALL CLEAR</span>
                     </>
                   )}
                 </span>
@@ -402,6 +405,12 @@ export default function DriverHUD({
             <Clock className="w-3.5 h-3.5" />
             <span>ETA: {hudState.eta_seconds ? `${Math.round(hudState.eta_seconds)}s` : '--'}</span>
           </div>
+          {!trackedIsPerson && hudState.straight_distance != null && hudState.distance_to_boundary != null && hudState.status !== 'VIOLATION_INSIDE' && (
+            <p className="mt-2 text-[11px] text-neutral-400">
+              Straight line: {Math.round(hudState.straight_distance)} m · by road {Math.round(hudState.distance_to_boundary)} m
+              {hudState.straight_distance > 0 ? ` (${(hudState.distance_to_boundary / hudState.straight_distance).toFixed(2)}×)` : ''}
+            </p>
+          )}
         </div>
 
         {/* Driver status and online toggle */}
@@ -446,6 +455,14 @@ export default function DriverHUD({
             <Radio className="w-4 h-4" />
             <span>{deviceGpsActive ? 'Stop Phone Live GPS' : 'Stream My Phone Live GPS'}</span>
           </button>
+          {deviceGpsError && (
+            <p className="mt-2 rounded-[4px] border border-red-700 bg-red-950 px-2.5 py-1.5 text-[11px] text-red-300" role="alert">{deviceGpsError}</p>
+          )}
+          {deviceGpsActive && deviceCoords && (
+            <p className="mt-2 text-[11px] text-neutral-300 tabular">
+              Your position: {deviceCoords.lat.toFixed(5)}, {deviceCoords.lng.toFixed(5)}{deviceAccuracy != null ? ` · accuracy ±${Math.round(deviceAccuracy)} m` : ''}
+            </p>
+          )}
           {deviceGpsActive && (
             <p className="mt-2 text-[11px] text-neutral-400">
               {wakeLockOn ? 'Screen kept awake so tracking continues. ' : ''}Keep this page open: browsers stop location when the tab is closed or the phone is locked.

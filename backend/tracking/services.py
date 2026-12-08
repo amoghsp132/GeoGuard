@@ -251,14 +251,16 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         vehicle.current_status = 'VIOLATION_INSIDE'
         vehicle.nearest_zone = violated_zone
         vehicle.distance_to_nearest_zone = 0.0
+        vehicle.straight_distance_to_nearest_zone = 0.0
         vehicle.eta_to_nearest_zone = 0.0
         
-        # Check if an active violation already logged recently (within last 30 sec) to avoid spamming
+        # One incident per stay: reuse the open (active or acknowledged) incident for this zone
+        # instead of opening a new one on every GPS update.
         recent_violation = ViolationLog.objects.filter(
             vehicle=vehicle,
             zone=violated_zone,
-            status='ACTIVE'
-        ).first()
+            status__in=('ACTIVE', 'ACKNOWLEDGED'),
+        ).order_by('-timestamp').first()
 
         decision = decisions[violated_zone.id]
         subject_label = 'Person' if is_person else 'Vehicle'
@@ -306,27 +308,42 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         best_geometry = []
         is_osrm = False
 
+        best_straight = None
+        # Road distance is never shorter than the straight line, so zones are tried
+        # nearest-first and skipped once they cannot beat the best result (fewer OSRM calls).
+        candidates = []
         for zone in restricted_zones:
             bound_lat, bound_lng = find_nearest_boundary_point(latitude, longitude, zone.coordinates)
+            straight = haversine_distance(latitude, longitude, bound_lat, bound_lng)
+            candidates.append((straight, zone, bound_lat, bound_lng))
+        candidates.sort(key=lambda c: c[0])
+
+        for straight, zone, bound_lat, bound_lng in candidates:
+            best_in_range = (nearest_zone is not None
+                             and min_road_distance <= nearest_zone.warning_threshold_meters)
+            if straight > min_road_distance and (best_in_range or straight > zone.warning_threshold_meters):
+                continue
             if is_person:
                 road_dist, eta, geom, from_osrm = walking_estimate(latitude, longitude, bound_lat, bound_lng)
             else:
                 road_dist, eta, geom, from_osrm = query_osrm_road_distance(latitude, longitude, bound_lat, bound_lng)
-            
+
             # Prefer zones inside their own warning distance, then the nearest one.
             in_range = road_dist <= zone.warning_threshold_meters
-            best_in_range = (nearest_zone is not None
-                             and min_road_distance <= nearest_zone.warning_threshold_meters)
             if (in_range and not best_in_range) or (in_range == best_in_range and road_dist < min_road_distance):
                 min_road_distance = road_dist
                 min_eta = eta
                 best_geometry = geom
                 nearest_zone = zone
                 is_osrm = from_osrm
+                best_straight = round(straight, 1)
 
         vehicle.nearest_zone = nearest_zone
         vehicle.distance_to_nearest_zone = min_road_distance
+        vehicle.straight_distance_to_nearest_zone = best_straight
         vehicle.eta_to_nearest_zone = min_eta
+        result_data['straight_distance_meters'] = best_straight
+        result_data['distance_method'] = 'walking' if is_person else ('road (OSRM)' if is_osrm else 'road estimate')
 
         # Proximity threshold check (default 500 meters or zone-specific threshold)
         threshold = nearest_zone.warning_threshold_meters if nearest_zone else 500.0
@@ -377,6 +394,7 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         vehicle.current_status = 'NORMAL'
         vehicle.nearest_zone = None
         vehicle.distance_to_nearest_zone = None
+        vehicle.straight_distance_to_nearest_zone = None
         vehicle.eta_to_nearest_zone = None
         result_data['status'] = 'NORMAL'
 

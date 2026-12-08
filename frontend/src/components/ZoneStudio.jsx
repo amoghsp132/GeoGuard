@@ -42,10 +42,10 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
   const [formData, setFormData] = useState({
     name: '',
     description: '',
-    zone_type: 'CANTONMENT',
+    zone_type: 'GENERAL',
     severity: 'HIGH',
-    warning_threshold_meters: 500.0,
-    color: '#e11900'
+    warning_threshold_meters: 50.0,
+    color: '#dc2626'
   });
   const [saving, setSaving] = useState(false);
 

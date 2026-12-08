@@ -143,10 +143,98 @@ def seed_access_demo():
     return {'zones': len(zones) + (1 if campus else 0), 'people': len(PEOPLE), 'vehicles': len(VEHICLES)}
 
 
+# Vehicle approaches along real roads to the college gate on Someshwara Temple Road,
+# sampled from OpenStreetMap routing (OSRM). Each point: (lat, lng, speed km/h, heading).
+ROAD_WAYPOINTS = {
+    'north': [
+        (15.438154, 75.010187, 32.0, 145.9),
+        (15.437769, 75.010457, 32.0, 130.9),
+        (15.437513, 75.010764, 32.0, 169.4),
+        (15.437235, 75.010818, 32.0, 144.3),
+        (15.436742, 75.011185, 32.0, 148.2),
+        (15.436445, 75.011376, 32.0, 205.9),
+        (15.435872, 75.011087, 32.0, 170.8),
+        (15.435232, 75.011195, 32.0, 162.8),
+        (15.434895, 75.011303, 32.0, 154.6),
+        (15.433881, 75.011802, 32.0, 150.1),
+        (15.432692, 75.012512, 32.0, 171.9),
+        (15.431775, 75.012648, 32.0, 215.1),
+        (15.431356, 75.012342, 32.0, 193.2),
+        (15.430893, 75.012229, 32.0, 145.0),
+        (15.429615, 75.013157, 15.0, 155.1),
+        (15.428814, 75.013542, 15.0, 79.0),
+        (15.4289, 75.014, 15.0, 67.5),
+        (15.4291, 75.0145, 15.0, 67.5),
+    ],
+    'south': [
+        (15.421766, 75.012862, 30.0, 327.4),
+        (15.422549, 75.012342, 30.0, 342.2),
+        (15.423105, 75.012157, 30.0, 356.5),
+        (15.423749, 75.012116, 30.0, 49.6),
+        (15.42438, 75.012884, 30.0, 18.9),
+        (15.424861, 75.013055, 30.0, 61.5),
+        (15.425194, 75.013691, 30.0, 36.8),
+        (15.425918, 75.014252, 30.0, 334.5),
+        (15.426244, 75.014091, 30.0, 2.7),
+        (15.427195, 75.014137, 30.0, 343.8),
+        (15.428121, 75.013858, 12.0, 336.3),
+        (15.428814, 75.013542, 12.0, 79.0),
+        (15.4289, 75.014, 12.0, 67.5),
+        (15.4291, 75.0145, 12.0, 67.5),
+    ],
+    'west': [
+        (15.429754, 75.004145, 30.0, 101.3),
+        (15.429584, 75.005025, 30.0, 25.0),
+        (15.430765, 75.005597, 30.0, 33.7),
+        (15.431872, 75.006363, 30.0, 147.2),
+        (15.430112, 75.00754, 30.0, 117.7),
+        (15.429645, 75.008464, 30.0, 133.7),
+        (15.428859, 75.009318, 30.0, 27.9),
+        (15.429718, 75.009789, 30.0, 51.1),
+        (15.430388, 75.010649, 30.0, 58.3),
+        (15.430925, 75.011552, 30.0, 61.1),
+        (15.431231, 75.012127, 30.0, 152.8),
+        (15.430567, 75.012481, 30.0, 145.6),
+        (15.429615, 75.013157, 12.0, 155.1),
+        (15.428814, 75.013542, 12.0, 79.0),
+        (15.4289, 75.014, 12.0, 67.5),
+        (15.4291, 75.0145, 12.0, 67.5),
+    ],
+}
+
+
+VEHICLE_ROUTES = [
+    {
+        'id': 'campus_boundary_breach',
+        'name': 'Route 1: Unregistered truck drives to the campus (no access role - violation)',
+        'description': 'A truck not registered with the college comes down the road from the north. '
+                       'Road distance to the campus stays longer than the straight line; warning, then violation at the gate.',
+        'vehicle_number': 'KA-25-MB-4412', 'driver_name': 'Unregistered truck', 'vehicle_type': 'TRUCK',
+        'waypoints': 'north',
+    },
+    {
+        'id': 'college_bus_permitted',
+        'name': 'Route 2: College bus arrives (registered, Staff role - permitted)',
+        'description': 'The college bus comes up the road from the south and enters through the gate. '
+                       'It is registered with an access role, so no warning and no incident.',
+        'vehicle_number': 'KA-25-F-3456', 'driver_name': 'College Bus 3 - Basavaraj', 'vehicle_type': 'BUS',
+        'waypoints': 'south',
+    },
+    {
+        'id': 'delivery_van_hours',
+        'name': 'Route 3: Delivery van (Contractor role - allowed 08:00-18:00 Mon-Sat)',
+        'description': 'Canteen supplies van from the west. Permitted during working hours; '
+                       'run it after 18:00 or on Sunday to see a time-window violation.',
+        'vehicle_number': 'KA-25-C-7781', 'driver_name': 'Campus Canteen Supplies', 'vehicle_type': 'TRUCK',
+        'waypoints': 'west',
+    },
+]
+
+
 WALKING_ROUTES = [
     {
         'id': 'visitor_exam_cell',
-        'name': 'Route 2: Visitor walks into the Examination Cell (role denied)',
+        'name': 'Route 4: Visitor walks into the Examination Cell (role denied)',
         'description': 'A visitor with a valid campus pass walks from the main block towards the '
                        'Examination Cell: warning near the door, violation on entry.',
         'vehicle_number': 'VIS-0457', 'driver_name': 'Suresh Kumar', 'subject_type': 'PERSON',
@@ -155,7 +243,7 @@ WALKING_ROUTES = [
     },
     {
         'id': 'student_server_room',
-        'name': 'Route 3: Student enters the Server Room (role denied)',
+        'name': 'Route 5: Student enters the Server Room (role denied)',
         'description': 'A student is allowed on campus but not in the IT server room.',
         'vehicle_number': 'STU-1021', 'driver_name': 'Rahul Patil', 'subject_type': 'PERSON',
         'waypoints': [(15.4268, 75.0149), (15.4271, 75.0150), (15.4274, 75.0151),
@@ -163,12 +251,21 @@ WALKING_ROUTES = [
     },
     {
         'id': 'student_hostel_ok',
-        'name': 'Route 4: Student returns to the Hostel (permitted - no alert)',
+        'name': 'Route 6: Student returns to the Hostel (permitted - no alert)',
         'description': 'Same student walks into the hostel block, where the Student role is allowed.',
         'vehicle_number': 'STU-1021', 'driver_name': 'Rahul Patil', 'subject_type': 'PERSON',
         'waypoints': [(15.4290, 75.0140), (15.4298, 75.0139), (15.4304, 75.0139), (15.4310, 75.0140)],
     },
 ]
+
+
+def vehicle_routes():
+    routes = []
+    for r in VEHICLE_ROUTES:
+        points = ROAD_WAYPOINTS[r['waypoints']]
+        routes.append({**r, 'subject_type': 'VEHICLE', 'waypoints': [
+            {'lat': lat, 'lng': lng, 'speed': speed, 'heading': heading} for lat, lng, speed, heading in points]})
+    return routes
 
 
 def walking_routes():

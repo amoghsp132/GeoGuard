@@ -192,26 +192,8 @@ class PresetRoutesAPIView(APIView):
     permission_classes = [IsAnyRole]
 
     def get(self, request):
-        routes = [
-            {
-                'id': 'campus_boundary_breach',
-                'name': 'Route 1: Unregistered truck enters the campus (no access role)',
-                'description': 'A truck that is not registered with the college approaches the gate (warning) and drives into the campus (violation).',
-                'vehicle_number': 'KA-25-MB-4412',
-                'driver_name': 'Unregistered truck',
-                'subject_type': 'VEHICLE',
-                'vehicle_type': 'TRUCK',
-                'waypoints': [
-                    {'lat': 15.4360, 'lng': 75.0100, 'speed': 40.0, 'heading': 150.0},
-                    {'lat': 15.4335, 'lng': 75.0110, 'speed': 35.0, 'heading': 155.0},
-                    {'lat': 15.4310, 'lng': 75.0125, 'speed': 30.0, 'heading': 155.0},
-                    {'lat': 15.4290, 'lng': 75.0140, 'speed': 25.0, 'heading': 155.0},
-                    {'lat': 15.4270, 'lng': 75.0150, 'speed': 20.0, 'heading': 160.0},
-                ]
-            },
-        ]
-        from .access_demo import walking_routes
-        return Response(routes + walking_routes())
+        from .access_demo import vehicle_routes, walking_routes
+        return Response(vehicle_routes() + walking_routes())
 
 
 def seed_demo_data(passwords=None):

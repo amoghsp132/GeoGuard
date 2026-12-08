@@ -222,3 +222,51 @@ class MemberAccountTests(SeededTestCase):
         self.assertEqual(login.status_code, 200)
         self.assertEqual(login.json()['user']['assigned_vehicle_number'], 'FAC-0999')
         self.assertEqual(login.json()['user']['access_role_name'], 'Faculty')
+
+
+class RoadRouteTests(SeededTestCase):
+    def routes(self):
+        return {r['id']: r for r in self.security.get('/api/simulation/routes/').json()}
+
+    def test_registered_bus_enters_without_alert(self):
+        with patch('tracking.services.access_now', return_value=REVIEW_TIME), \
+                patch('tracking.services.query_osrm_road_distance', side_effect=lambda a, b, c, d: (999.0, 90.0, [], True)):
+            results = walk(self.security, self.routes()['college_bus_permitted'])
+        self.assertTrue(all(r['status'] == 'NORMAL' for r in results), [r['status'] for r in results])
+        self.assertFalse(ViolationLog.objects.filter(vehicle__vehicle_number='KA-25-F-3456').exists())
+
+    def test_vehicle_reports_road_and_straight_distance(self):
+        from .services import haversine_distance
+
+        def fake_osrm(lat1, lng1, lat2, lng2):
+            straight = haversine_distance(lat1, lng1, lat2, lng2)
+            return straight * 1.6, straight * 1.6 / 9.7, [], True
+
+        route = self.routes()['campus_boundary_breach']
+        with patch('tracking.services.access_now', return_value=REVIEW_TIME), \
+                patch('tracking.services.query_osrm_road_distance', side_effect=fake_osrm):
+            results = walk(self.security, {**route, 'waypoints': route['waypoints'][:3]})
+        first = results[0]
+        self.assertEqual(first['distance_method'], 'road (OSRM)')
+        self.assertLess(first['straight_distance_meters'], first['distance_to_boundary'])
+
+    def test_delivery_van_denied_after_hours(self):
+        with patch('tracking.services.access_now', return_value=NIGHT_TIME), \
+                patch('tracking.services.query_osrm_road_distance', side_effect=lambda a, b, c, d: (300.0, 30.0, [], True)):
+            results = walk(self.security, self.routes()['delivery_van_hours'])
+        self.assertEqual(results[-1]['status'], 'VIOLATION_INSIDE')
+        log = ViolationLog.objects.get(vehicle__vehicle_number='KA-25-C-7781')
+        self.assertIn('08:00', log.access_reason)
+
+
+class IncidentDedupTests(SeededTestCase):
+    def test_acknowledged_incident_is_not_duplicated_while_still_inside(self):
+        inside = {'vehicle_number': 'KA-25-MB-4412', 'latitude': 15.4290, 'longitude': 75.0142, 'speed': 5, 'heading': 0}
+        with patch('tracking.services.get_channel_layer'), \
+                patch('tracking.services.async_to_sync', side_effect=lambda f: (lambda *a, **k: None)), \
+                patch('tracking.alerts.service.auto_broadcast_for_violation', return_value=None):
+            self.security.post('/api/vehicles/location/', inside, format='json')
+            incident = ViolationLog.objects.get(vehicle__vehicle_number='KA-25-MB-4412')
+            self.security.patch(f'/api/violations/{incident.id}/', {'status': 'ACKNOWLEDGED'}, format='json')
+            self.security.post('/api/vehicles/location/', inside, format='json')
+        self.assertEqual(ViolationLog.objects.filter(vehicle__vehicle_number='KA-25-MB-4412').count(), 1)

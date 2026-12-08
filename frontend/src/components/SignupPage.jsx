@@ -426,7 +426,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                     <input
                       type="text"
                       required
-                      placeholder="KA-25-EA-XXXX"
+                      placeholder="KA-25-AB-1234"
                       value={vehicleNumber}
                       onChange={(e) => setVehicleNumber(e.target.value)}
                       className="w-full bg-neutral-900 border border-neutral-800 text-amber-300 font-mono rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-amber-900"

@@ -83,10 +83,11 @@ class CampusDemoTests(SeededTestCase):
                      if r['id'] == 'campus_boundary_breach')
         self.assertGreaterEqual(len(self.campus.coordinates), 20)
         self.assertEqual(self.campus.coordinates[0], self.campus.coordinates[-1])
-        self.assertEqual(
-            [is_point_inside_polygon(w['lat'], w['lng'], self.campus.coordinates) for w in route['waypoints']],
-            [False, False, True, True, True]
-        )
+        inside = [is_point_inside_polygon(w['lat'], w['lng'], self.campus.coordinates) for w in route['waypoints']]
+        first_in = inside.index(True)
+        self.assertGreaterEqual(first_in, 5)                 # approaches along the road first
+        self.assertFalse(any(inside[:first_in]))
+        self.assertTrue(all(inside[first_in:]))
 
     def test_campus_demo_warns_then_notifies_on_breach(self):
         route = next(r for r in self.security.get('/api/simulation/routes/').json()
@@ -108,8 +109,9 @@ class CampusDemoTests(SeededTestCase):
                 self.assertEqual(response.status_code, 200)
                 statuses.append(response.json()['status'])
 
-        self.assertEqual(statuses, ['APPROACHING_WARNING', 'APPROACHING_WARNING',
-                                    'VIOLATION_INSIDE', 'VIOLATION_INSIDE', 'VIOLATION_INSIDE'])
+        first_violation = statuses.index('VIOLATION_INSIDE')
+        self.assertEqual(set(statuses[:first_violation]), {'APPROACHING_WARNING'})
+        self.assertEqual(set(statuses[first_violation:]), {'VIOLATION_INSIDE'})
         self.assertTrue(any(group == 'security_room' and event['payload']['status'] == 'VIOLATION_INSIDE'
                             for group, event in notifications))
 

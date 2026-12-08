@@ -61,7 +61,7 @@ async def main():
     for t in tasks: t.cancel()
     return out,got
 out,got=asyncio.run(main())
-s3=out['student_hostel_ok'][0]; tc('TC-06','Permitted movement (Route 4, student to hostel)','All fixes NORMAL, no incident',' > '.join(x[:6] for x in s3),all(x=='NORMAL' for x in s3))
+s3=out['student_hostel_ok'][0]; tc('TC-06','Permitted movement (Route 6, student to hostel)','All fixes NORMAL, no incident',' > '.join(x[:6] for x in s3),all(x=='NORMAL' for x in s3))
 s1=out['campus_boundary_breach'][0]; fw=next((k for k,x in enumerate(s1) if x and x.startswith('APPRO')),None); fv=next((k for k,x in enumerate(s1) if x and x.startswith('VIOLA')),None)
 tc('TC-07','Approach warning before entry (Route 1, unregistered truck)','APPROACHING_WARNING before VIOLATION_INSIDE',' > '.join((x or '?')[:6] for x in s1),fw is not None and fv is not None and fw<fv)
 s,v=req('GET','/api/violations/',t=tok); vs=lst(v)

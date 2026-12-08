@@ -132,6 +132,8 @@ class Vehicle(models.Model):
     driver_phone = models.CharField(max_length=20, blank=True, default='')
     vehicle_type = models.CharField(max_length=30, choices=VEHICLE_TYPE_CHOICES, default='CAR')
     subject_type = models.CharField(max_length=10, choices=SUBJECT_TYPE_CHOICES, default='VEHICLE')
+    # Straight-line distance to the same boundary point as distance_to_nearest_zone (road for vehicles)
+    straight_distance_to_nearest_zone = models.FloatField(null=True, blank=True)
     access_role = models.ForeignKey('AccessRole', on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='subjects')
     organisation_unit = models.CharField(max_length=100, blank=True, default='',

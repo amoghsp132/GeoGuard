@@ -204,6 +204,8 @@ export default function App() {
             current_heading: update.heading,
             current_status: update.status,
             distance_to_nearest_zone: update.distance_to_boundary,
+            straight_distance_to_nearest_zone: update.straight_distance_meters ?? (update.status === 'VIOLATION_INSIDE' ? 0 : null),
+            distance_method: update.distance_method,
             eta_to_nearest_zone: update.eta_seconds,
             last_ping_time: update.timestamp,
           };
