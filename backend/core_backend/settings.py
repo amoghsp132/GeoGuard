@@ -179,8 +179,38 @@ ASGI_APPLICATION = 'core_backend.asgi.application'
 # Database
 # ---------------------------------------------------------------------------
 
-_DB_ENGINE = env('GEOGUARD_DB_ENGINE', 'sqlite').lower()
-if _DB_ENGINE in ('postgres', 'postgresql'):
+_DATABASE_URL = env('DATABASE_URL', '')
+_DB_ENGINE = env('GEOGUARD_DB_ENGINE', 'postgres' if _DATABASE_URL else 'sqlite').lower()
+
+
+def _postgres_from_url(url):
+    """Parse postgres://user:pass@host:port/dbname?sslmode=require (Neon, Supabase, Render)."""
+    from urllib.parse import urlsplit, parse_qs, unquote
+    parts = urlsplit(url)
+    if parts.scheme not in ('postgres', 'postgresql'):
+        raise ImproperlyConfigured('DATABASE_URL must start with postgres:// or postgresql://')
+    query = {k: v[-1] for k, v in parse_qs(parts.query).items()}
+    options = {'sslmode': query.get('sslmode', env('GEOGUARD_DB_SSLMODE', 'require'))}
+    if query.get('channel_binding'):
+        options['channel_binding'] = query['channel_binding']
+    return {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': unquote(parts.path.lstrip('/')) or 'postgres',
+        'USER': unquote(parts.username or ''),
+        'PASSWORD': unquote(parts.password or ''),
+        'HOST': parts.hostname or 'localhost',
+        'PORT': str(parts.port or 5432),
+        'CONN_MAX_AGE': env_int('GEOGUARD_DB_CONN_MAX_AGE', 60),
+        'CONN_HEALTH_CHECKS': True,   # hosted Postgres may close idle connections
+        # Safe with connection poolers (PgBouncer in transaction mode).
+        'DISABLE_SERVER_SIDE_CURSORS': True,
+        'OPTIONS': options,
+    }
+
+
+if _DB_ENGINE in ('postgres', 'postgresql') and _DATABASE_URL:
+    DATABASES = {'default': _postgres_from_url(_DATABASE_URL)}
+elif _DB_ENGINE in ('postgres', 'postgresql'):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -202,7 +232,8 @@ elif _DB_ENGINE == 'sqlite':
                 # instead of failing with "database is locked".
                 'timeout': 20,
                 'transaction_mode': 'IMMEDIATE',
-                'init_command': 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;',
+                # synchronous=FULL: a save that returned OK survives a crash or power cut.
+                'init_command': 'PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;',
             },
         }
     }
@@ -458,4 +489,19 @@ GEOGUARD = {
         # Replace with your own assigned company ID for a commercial product.
         'BLE_COMPANY_ID': env_int('GEOGUARD_BLE_COMPANY_ID', 0xFFFF),
     },
+}
+
+
+# ---------------------------------------------------------------------------
+# SQLite off-site backup (keeps data on hosts whose disk is wiped, e.g. Render free)
+# ---------------------------------------------------------------------------
+# Either a private GitHub repository (latest copies kept as release assets) or a
+# folder (a mounted disk, OneDrive/Google Drive folder, USB drive...).
+GEOGUARD_BACKUP = {
+    'GITHUB_REPO': env('GEOGUARD_BACKUP_GITHUB_REPO'),        # owner/name, must be PRIVATE
+    'GITHUB_TOKEN': env('GEOGUARD_BACKUP_GITHUB_TOKEN'),
+    'GITHUB_TAG': env('GEOGUARD_BACKUP_GITHUB_TAG', 'geoguard-db-backup'),
+    'DIR': env('GEOGUARD_BACKUP_DIR'),
+    'INTERVAL_SECONDS': env_int('GEOGUARD_BACKUP_INTERVAL_SECONDS', 60),
+    'KEEP': env_int('GEOGUARD_BACKUP_KEEP', 3),
 }

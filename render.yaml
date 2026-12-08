@@ -1,7 +1,11 @@
 # One-click hosting on Render (free plan): https://render.com
 # Render -> New -> Blueprint -> pick this GitHub repo -> fill the passwords -> Apply.
 # Free plan: the service sleeps after 15 minutes without traffic (about 1 minute to wake),
-# and its disk is wiped on restart, so the college demo is loaded again on every start.
+# and its disk is wiped on restart. To keep every change (users, credentials, zones,
+# rules, incidents) the SQLite file is copied to a PRIVATE GitHub repository after each
+# change and on shutdown, and restored on start: set GEOGUARD_BACKUP_GITHUB_REPO
+# (owner/name) and GEOGUARD_BACKUP_GITHUB_TOKEN. See docs/HOSTING.md.
+# (Alternative: DATABASE_URL pointing at a hosted Postgres such as Neon.)
 services:
   - type: web
     name: geoguard
@@ -21,6 +25,18 @@ services:
         value: "1"
       - key: GEOGUARD_SITE_NAME
         value: GeoGuard
+      - key: GEOGUARD_BACKUP_GITHUB_REPO
+        sync: false
+      - key: GEOGUARD_BACKUP_GITHUB_TOKEN
+        sync: false
+      - key: GEOGUARD_BACKUP_INTERVAL_SECONDS
+        value: "60"
+      - key: DATABASE_URL
+        sync: false
+      - key: GEOGUARD_VAPID_PUBLIC_KEY
+        sync: false
+      - key: GEOGUARD_VAPID_PRIVATE_KEY
+        sync: false
       - key: GEOGUARD_LOAD_DEMO
         value: "1"
       - key: GEOGUARD_DEMO_ADMIN_PASSWORD

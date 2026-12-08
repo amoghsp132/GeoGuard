@@ -125,6 +125,7 @@ class Command(BaseCommand):
             'database': settings.DATABASES['default']['ENGINE'].rsplit('.', 1)[-1] + ' (in-memory copy)',
             'osrm': 'enabled' if opts['osrm'] else 'disabled (road distance = 1.28 x great-circle estimate)',
             'seed': opts['seed'],
+            'access_clock': 'Wednesday 14:30 local time (fixed)',
         }
         (out / 'results.json').write_text(json.dumps(results, indent=2), encoding='utf-8')
         (out / 'results.md').write_text(self._markdown(results), encoding='utf-8')
@@ -213,30 +214,49 @@ class Command(BaseCommand):
         confusion = {'tp': 0, 'fp': 0, 'tn': 0, 'fn': 0}
         route_rows = []
         lead_rows = []
+        # Access rules depend on the clock, so they are evaluated at a fixed local time
+        # (Wednesday 14:30) to keep the run reproducible.
+        from unittest.mock import patch
+        import datetime as _dt
+        from django.utils import timezone as _tz
+        from tracking.access import decide, load_rules_for_role
+        from tracking.models import Vehicle
+        bench_time = _tz.make_aware(_dt.datetime(2026, 12, 9, 14, 30))
         for route in routes_data:
             states = []
-            first_warning = None
+            warnings = []
+            breached_zone = None
+            before = ViolationLog.objects.count()
+            subject = Vehicle.objects.select_related('access_role').filter(vehicle_number=route['vehicle_number']).first()
+            rules = load_rules_for_role(subject.access_role) if subject else {}
             for idx, w in enumerate(route['waypoints']):
-                expected_inside = any(services.is_point_inside_polygon(w['lat'], w['lng'], z.coordinates) for z in zones)
-                # independent ground truth: ray casting
-                truth_inside = any(ray_cast(w['lat'], w['lng'], z.coordinates) for z in zones)
-                result = services.process_vehicle_location(route['vehicle_number'], w['lat'], w['lng'],
-                                                           w['speed'], w['heading'])
+                # Ground truth: inside a zone this person/vehicle may NOT be in at that time
+                # (independent ray casting for the geometry, the access rules for permission).
+                barred = [z for z in zones if subject is None or not decide(subject, z, rules, bench_time).allowed]
+                expected_inside = any(services.is_point_inside_polygon(w['lat'], w['lng'], z.coordinates) for z in barred)
+                truth_inside = any(ray_cast(w['lat'], w['lng'], z.coordinates) for z in barred)
+                with patch('tracking.services.access_now', return_value=bench_time):
+                    result = services.process_vehicle_location(route['vehicle_number'], w['lat'], w['lng'],
+                                                               w['speed'], w['heading'])
                 detected_inside = result['status'] == 'VIOLATION_INSIDE'
                 states.append(result['status'])
                 key = ('tp' if detected_inside else 'fn') if truth_inside else ('fp' if detected_inside else 'tn')
                 confusion[key] += 1
-                if result['status'] == 'APPROACHING_WARNING' and first_warning is None:
-                    first_warning = (idx, result)
+                if result['status'] == 'APPROACHING_WARNING':
+                    warnings.append((idx, result))
+                if detected_inside and breached_zone is None:
+                    breached_zone = result.get('zone_name')
                 assert expected_inside == truth_inside
             route_rows.append({'route': route['name'], 'fixes': len(route['waypoints']), 'states': states,
-                               'breaches_logged': ViolationLog.objects.filter(
-                                   vehicle__vehicle_number=route['vehicle_number']).count()})
-            if first_warning:
+                               'breaches_logged': ViolationLog.objects.count() - before})
+            # Lead time: first warning about the zone that was actually entered.
+            first_warning = next((wr for wr in warnings if wr[1].get('zone_name') == breached_zone), None)
+            if breached_zone and first_warning:
                 idx, r = first_warning
                 speed_ms = max(route['waypoints'][idx]['speed'], 1) / 3.6
                 lead_rows.append({'route': route['name'], 'zone': r.get('zone_name'),
                                   'warned_at_road_m': round(r['distance_to_boundary'], 1),
+                                  'straight_m': r.get('straight_distance_meters'),
                                   'threshold_m': r.get('threshold_meters'),
                                   'lead_time_s': round(r['distance_to_boundary'] / speed_ms, 1)})
         tp, fp, tn, fn = confusion['tp'], confusion['fp'], confusion['tn'], confusion['fn']
@@ -339,6 +359,8 @@ class Command(BaseCommand):
         d = r['detection']
         cm = d['confusion_matrix']
         lines += ['', '## 2. Breach detection on scripted routes', '',
+                  'Ground truth: the fix lies inside a zone the person or vehicle is not allowed in at that time '
+                  f"(access rules evaluated at {env.get('access_clock', 'the run time')}).", '',
                   '| | Detected inside | Detected outside |', '|---|---|---|',
                   f"| Actually inside | {cm['tp']} (TP) | {cm['fn']} (FN) |",
                   f"| Actually outside | {cm['fp']} (FP) | {cm['tn']} (TN) |", '',
@@ -348,9 +370,9 @@ class Command(BaseCommand):
         lines += [f"| {x['route']} | {x['fixes']} | {' > '.join(s.replace('_', ' ').lower() for s in x['states'])} | {x['breaches_logged']} |"
                   for x in d['routes']]
         lines += ['', '## 3. Warning lead before the boundary', '',
-                  '| Route | Zone | First warning at (road m) | Threshold (m) | Lead time at current speed (s) |',
-                  '|---|---|---|---|---|']
-        lines += [f"| {x['route']} | {x['zone']} | {x['warned_at_road_m']} | {x['threshold_m']} | {x['lead_time_s']} |"
+                  '| Route | Zone entered | First warning at (m; road for vehicles) | Straight line (m) | Threshold (m) | Lead time at current speed (s) |',
+                  '|---|---|---|---|---|---|']
+        lines += [f"| {x['route']} | {x['zone']} | {x['warned_at_road_m']} | {x.get('straight_m')} | {x['threshold_m']} | {x['lead_time_s']} |"
                   for x in r['warning_lead']]
         p = r['processing_latency']
         lines += ['', '## 4. Processing latency per GPS ping', '',
