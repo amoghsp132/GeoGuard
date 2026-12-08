@@ -33,6 +33,7 @@ from .auth import (
     serialize_user,
 )
 from .models import (
+    AccessRole,
     RestrictedZone,
     Vehicle,
     ViolationLog,
@@ -46,6 +47,7 @@ from .serializers import (
     ViolationLogSerializer,
 )
 from .services import process_vehicle_location
+from .auth import member_info
 
 USERNAME_RE = re.compile(r'^[A-Za-z0-9_.@+-]{3,150}$')
 VEHICLE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 \-]{2,29}$')
@@ -100,7 +102,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
 class VehicleLocationUpdateAPIView(APIView):
     """
     GPS ping from a driver's phone (or the route simulator):
-    {"vehicle_number": "KA-25-EA-1024", "latitude": 15.4418, "longitude": 75.0062,
+    {"vehicle_number": "STU-1021", "latitude": 15.4290, "longitude": 75.0150,
      "speed": 42.5, "heading": 85.0}
 
     Drivers may only report their assigned vehicle. Security/admin accounts
@@ -184,37 +186,20 @@ class DashboardStatsAPIView(APIView):
 
 class PresetRoutesAPIView(APIView):
     """
-    Returns realistic pre-mapped GPS trajectories in the Dharwad region
-    for instant simulation demonstrations of approaching warning and zone violations.
+    Pre-mapped GPS trajectories on the SDMCET campus for demonstrating
+    warnings, role-based violations and permitted entry.
     """
     permission_classes = [IsAnyRole]
 
     def get(self, request):
         routes = [
             {
-                'id': 'campus_cantonment_breach',
-                'name': 'Route 1: Dhavalagiri Road Approach to Cantonment Zone (Violation Test)',
-                'description': 'Starts 1.2km away on PB Road, approaches within 500m (triggers warning), then enters restricted zone (triggers violation).',
-                'vehicle_number': 'KA-25-EA-1024',
-                'driver_name': 'Demo Driver 1',
-                'vehicle_type': 'CAR',
-                'waypoints': [
-                    {'lat': 15.4485, 'lng': 75.0020, 'speed': 45.0, 'heading': 135.0},
-                    {'lat': 15.4468, 'lng': 75.0042, 'speed': 42.0, 'heading': 130.0},
-                    {'lat': 15.4450, 'lng': 75.0065, 'speed': 38.0, 'heading': 125.0}, # Approaching 500m warning zone
-                    {'lat': 15.4435, 'lng': 75.0080, 'speed': 35.0, 'heading': 120.0}, # Warning threshold crossed
-                    {'lat': 15.4422, 'lng': 75.0092, 'speed': 30.0, 'heading': 115.0}, # Imminent breach warning
-                    {'lat': 15.4408, 'lng': 75.0105, 'speed': 28.0, 'heading': 110.0}, # Crosses perimeter
-                    {'lat': 15.4398, 'lng': 75.0118, 'speed': 25.0, 'heading': 110.0}, # Inside restricted polygon (Violation!)
-                    {'lat': 15.4385, 'lng': 75.0125, 'speed': 20.0, 'heading': 105.0}, # Deep inside zone
-                ]
-            },
-            {
                 'id': 'campus_boundary_breach',
-                'name': 'Route 2: Campus Boundary Breach Demo',
-                'description': 'Approaches the mapped campus perimeter, triggers a warning, then enters the restricted campus geofence.',
+                'name': 'Route 1: Unregistered truck enters the campus (no access role)',
+                'description': 'A truck that is not registered with the college approaches the gate (warning) and drives into the campus (violation).',
                 'vehicle_number': 'KA-25-MB-4412',
-                'driver_name': 'Demo Driver 2',
+                'driver_name': 'Unregistered truck',
+                'subject_type': 'VEHICLE',
                 'vehicle_type': 'TRUCK',
                 'waypoints': [
                     {'lat': 15.4360, 'lng': 75.0100, 'speed': 40.0, 'heading': 150.0},
@@ -224,23 +209,133 @@ class PresetRoutesAPIView(APIView):
                     {'lat': 15.4270, 'lng': 75.0150, 'speed': 20.0, 'heading': 160.0},
                 ]
             },
-            {
-                'id': 'safe_outer_bypass',
-                'name': 'Route 3: Dharwad Outer Bypass (Safe Route - No Violation)',
-                'description': 'Travels along outer highway safely outside all restricted zones. Proves zero false-positives.',
-                'vehicle_number': 'KA-25-Z-9009',
-                'driver_name': 'Demo Driver 3',
-                'vehicle_type': 'BUS',
-                'waypoints': [
-                    {'lat': 15.4600, 'lng': 74.9950, 'speed': 60.0, 'heading': 210.0},
-                    {'lat': 15.4540, 'lng': 74.9910, 'speed': 62.0, 'heading': 212.0},
-                    {'lat': 15.4480, 'lng': 74.9870, 'speed': 65.0, 'heading': 215.0},
-                    {'lat': 15.4420, 'lng': 74.9830, 'speed': 60.0, 'heading': 218.0},
-                ]
-            }
         ]
         from .access_demo import walking_routes
         return Response(routes + walking_routes())
+
+
+def seed_demo_data(passwords=None):
+    """Load the SDMCET campus demo: campus boundary, college zones, people,
+    vehicles, access rules and the admin/security/driver demo accounts.
+
+    passwords: optional {'admin': ..., 'security': ..., 'driver': ...}; a hosted
+    server passes its own instead of the public demo passwords.
+    """
+    passwords = passwords or {}
+    # Campus boundary (SDMCET). Sub-zones, people and vehicles come from access_demo.
+    campus_zone_defaults = {
+        'description': 'Restricted-area geofence following the SDM College of Engineering and Technology campus boundary mapped from OpenStreetMap.',
+        'zone_type': 'CAMPUS_RESTRICTED',
+        'severity': 'HIGH',
+        'warning_threshold_meters': 400.0,
+        'is_active': True,
+        'color': '#f97316',
+        # Campus outline from OpenStreetMap; stored as [latitude, longitude].
+        'coordinates': [
+            [15.4311411, 75.0122669],
+            [15.4309472, 75.0123040],
+            [15.4303640, 75.0127714],
+            [15.4294168, 75.0134151],
+            [15.4273797, 75.0141976],
+            [15.4268949, 75.0141991],
+            [15.4263716, 75.0141587],
+            [15.4261208, 75.0143012],
+            [15.4259164, 75.0143631],
+            [15.4259373, 75.0145117],
+            [15.4261461, 75.0151724],
+            [15.4261632, 75.0155108],
+            [15.4266764, 75.0156597],
+            [15.4271422, 75.0159209],
+            [15.4278694, 75.0161173],
+            [15.4293170, 75.0164907],
+            [15.4297153, 75.0166547],
+            [15.4304989, 75.0169181],
+            [15.4309726, 75.0156047],
+            [15.4314469, 75.0146484],
+            [15.4320167, 75.0136859],
+            [15.4320346, 75.0132356],
+            [15.4316990, 75.0126955],
+            [15.4314424, 75.0125563],
+            [15.4311411, 75.0122669]
+        ]
+    }
+    zone2 = RestrictedZone.objects.filter(zone_type='CAMPUS_RESTRICTED').first()
+    if zone2:
+        zone2.name = "Campus Restricted Area"
+        for field, value in campus_zone_defaults.items():
+            setattr(zone2, field, value)
+        zone2.save()
+    else:
+        zone2 = RestrictedZone.objects.create(
+            name="Campus Restricted Area",
+            **campus_zone_defaults
+        )
+
+    # Demo Users for Role-Based Access Control
+    # 1. Admin
+    admin_user, _ = User.objects.get_or_create(
+        username="admin",
+        defaults={'email': 'admin@example.com', 'first_name': 'System', 'last_name': 'Administrator'}
+    )
+    admin_user.email = 'admin@example.com'
+    admin_user.first_name = 'System'
+    admin_user.last_name = 'Administrator'
+    admin_user.set_password(passwords.get("admin", "admin123"))
+    admin_user.is_staff = True
+    admin_user.is_superuser = True
+    admin_user.is_active = True
+    admin_user.save()
+    UserProfile.objects.update_or_create(
+        user=admin_user,
+        defaults={'role': 'ADMIN', 'phone': ''}
+    )
+
+    # 2. Security Personnel
+    sec_user, _ = User.objects.get_or_create(
+        username="security",
+        defaults={'email': 'security@example.com', 'first_name': 'Security', 'last_name': 'Officer'}
+    )
+    sec_user.email = 'security@example.com'
+    sec_user.first_name = 'Security'
+    sec_user.last_name = 'Officer'
+    sec_user.set_password(passwords.get("security", "security123"))
+    sec_user.is_active = True
+    sec_user.save()
+    UserProfile.objects.update_or_create(
+        user=sec_user,
+        defaults={'role': 'SECURITY', 'phone': ''}
+    )
+
+    # 3. Vehicle Driver
+    driver_user, _ = User.objects.get_or_create(
+        username="driver",
+        defaults={'email': 'driver@example.com', 'first_name': 'Demo', 'last_name': 'Driver'}
+    )
+    driver_user.email = 'driver@example.com'
+    driver_user.first_name = 'Demo'
+    driver_user.last_name = 'Driver'
+    driver_user.set_password(passwords.get("driver", "driver123"))
+    driver_user.is_active = True
+    driver_user.save()
+    UserProfile.objects.update_or_create(
+        user=driver_user,
+        defaults={'role': 'DRIVER', 'phone': '', 'assigned_vehicle_number': 'STU-1021'}
+    )
+
+    for username in ('admin', 'security', 'driver'):
+        clear_login_failures(username)
+
+    # Campus role-based access demo (sub-zones, people, rules)
+    from .access_demo import seed_access_demo
+    seed_access_demo()
+
+    return ({
+        "message": "Demo restricted zones, vehicles, and role accounts initialized successfully!",
+        "zones_count": RestrictedZone.objects.count(),
+        "vehicles_count": Vehicle.objects.count(),
+        "accounts": ["admin", "security", "driver"],
+        "credentials_file": "cred.txt"
+    })
 
 
 class SeedDemoDataAPIView(APIView):
@@ -258,234 +353,8 @@ class SeedDemoDataAPIView(APIView):
         if not (is_loopback_request(request) or get_role(request.user) == 'ADMIN'):
             return error_response('Demo data can only be loaded from the server computer or by an administrator.',
                                   status.HTTP_403_FORBIDDEN)
-        # 1. Cantonment Adjacent Zone (Dharwad)
-        zone1, _ = RestrictedZone.objects.update_or_create(
-            name="Dharwad Cantonment Security Zone",
-            defaults={
-                'description': 'High-security perimeter adjacent to military depot & radar installations. Strict vehicle prohibition without security clearance.',
-                'zone_type': 'CANTONMENT',
-                'severity': 'CRITICAL',
-                'warning_threshold_meters': 500.0,
-                'is_active': True,
-                'color': '#ef4444',
-                # Polygon coordinates around 15.4400, 75.0110 in Dharwad
-                'coordinates': [
-                    [15.4430, 75.0085],
-                    [15.4430, 75.0145],
-                    [15.4370, 75.0145],
-                    [15.4370, 75.0085],
-                    [15.4430, 75.0085]
-                ]
-            }
-        )
-
-        # 2. Campus Restricted Zone
-        campus_zone_defaults = {
-            'description': 'Restricted-area geofence following the SDM College of Engineering and Technology campus boundary mapped from OpenStreetMap.',
-            'zone_type': 'CAMPUS_RESTRICTED',
-            'severity': 'HIGH',
-            'warning_threshold_meters': 400.0,
-            'is_active': True,
-            'color': '#f97316',
-            # Campus outline from OpenStreetMap; stored as [latitude, longitude].
-            'coordinates': [
-                [15.4311411, 75.0122669],
-                [15.4309472, 75.0123040],
-                [15.4303640, 75.0127714],
-                [15.4294168, 75.0134151],
-                [15.4273797, 75.0141976],
-                [15.4268949, 75.0141991],
-                [15.4263716, 75.0141587],
-                [15.4261208, 75.0143012],
-                [15.4259164, 75.0143631],
-                [15.4259373, 75.0145117],
-                [15.4261461, 75.0151724],
-                [15.4261632, 75.0155108],
-                [15.4266764, 75.0156597],
-                [15.4271422, 75.0159209],
-                [15.4278694, 75.0161173],
-                [15.4293170, 75.0164907],
-                [15.4297153, 75.0166547],
-                [15.4304989, 75.0169181],
-                [15.4309726, 75.0156047],
-                [15.4314469, 75.0146484],
-                [15.4320167, 75.0136859],
-                [15.4320346, 75.0132356],
-                [15.4316990, 75.0126955],
-                [15.4314424, 75.0125563],
-                [15.4311411, 75.0122669]
-            ]
-        }
-        zone2 = RestrictedZone.objects.filter(zone_type='CAMPUS_RESTRICTED').first()
-        if zone2:
-            zone2.name = "Campus Restricted Area"
-            for field, value in campus_zone_defaults.items():
-                setattr(zone2, field, value)
-            zone2.save()
-        else:
-            zone2 = RestrictedZone.objects.create(
-                name="Campus Restricted Area",
-                **campus_zone_defaults
-            )
-
-        # 3. Dharwad Disaster Relief Emergency Corridor
-        zone3, _ = RestrictedZone.objects.update_or_create(
-            name="VIP Emergency Corridor",
-            defaults={
-                'description': 'Temporary restricted lane reserved exclusively for emergency convoy movement.',
-                'zone_type': 'VIP_CORRIDOR',
-                'severity': 'MEDIUM',
-                'warning_threshold_meters': 350.0,
-                'is_active': True,
-                'color': '#eab308',
-                'coordinates': [
-                    [15.4580, 75.0220],
-                    [15.4580, 75.0280],
-                    [15.4530, 75.0280],
-                    [15.4530, 75.0220],
-                    [15.4580, 75.0220]
-                ]
-            }
-        )
-
-        # Sample Vehicles
-        v1, _ = Vehicle.objects.update_or_create(
-            vehicle_number="KA-25-EA-1024",
-            defaults={
-                'driver_name': 'Demo Driver 1',
-                'driver_phone': '',
-                'vehicle_type': 'CAR',
-                'current_latitude': 15.4485,
-                'current_longitude': 75.0020,
-                'current_speed': 45.0,
-                'current_heading': 135.0,
-                'current_status': 'NORMAL',
-                'distance_to_nearest_zone': None,
-                'eta_to_nearest_zone': None,
-                'nearest_zone': None,
-                'is_active_tracking': True
-            }
-        )
-
-        v2, _ = Vehicle.objects.update_or_create(
-            vehicle_number="KA-25-MB-4412",
-            defaults={
-                'driver_name': 'Demo Driver 2',
-                'driver_phone': '',
-                'vehicle_type': 'TRUCK',
-                'current_latitude': 15.4550,
-                'current_longitude': 75.0150,
-                'current_speed': 35.0,
-                'current_heading': 180.0,
-                'current_status': 'NORMAL',
-                'distance_to_nearest_zone': None,
-                'eta_to_nearest_zone': None,
-                'nearest_zone': None,
-                'is_active_tracking': True
-            }
-        )
-
-        v3, _ = Vehicle.objects.update_or_create(
-            vehicle_number="KA-25-Z-9009",
-            defaults={
-                'driver_name': 'Demo Driver 3',
-                'driver_phone': '',
-                'vehicle_type': 'BUS',
-                'current_latitude': 15.4600,
-                'current_longitude': 74.9950,
-                'current_speed': 60.0,
-                'current_heading': 210.0,
-                'current_status': 'NORMAL',
-                'distance_to_nearest_zone': None,
-                'eta_to_nearest_zone': None,
-                'nearest_zone': None,
-                'is_active_tracking': True
-            }
-        )
-
-        v4, _ = Vehicle.objects.update_or_create(
-            vehicle_number="KA-25-X-7762",
-            defaults={
-                'driver_name': 'Demo Driver 4',
-                'driver_phone': '',
-                'vehicle_type': 'SECURITY_PATROL',
-                'current_latitude': 15.4435,
-                'current_longitude': 75.0080,
-                'current_speed': 25.0,
-                'current_heading': 90.0,
-                'current_status': 'NORMAL',
-                'distance_to_nearest_zone': None,
-                'eta_to_nearest_zone': None,
-                'nearest_zone': None,
-                'is_active_tracking': True
-            }
-        )
-
-        # Demo Users for Role-Based Access Control
-        # 1. Admin
-        admin_user, _ = User.objects.get_or_create(
-            username="admin",
-            defaults={'email': 'admin@example.com', 'first_name': 'System', 'last_name': 'Administrator'}
-        )
-        admin_user.email = 'admin@example.com'
-        admin_user.first_name = 'System'
-        admin_user.last_name = 'Administrator'
-        admin_user.set_password("admin123")
-        admin_user.is_staff = True
-        admin_user.is_superuser = True
-        admin_user.is_active = True
-        admin_user.save()
-        UserProfile.objects.update_or_create(
-            user=admin_user,
-            defaults={'role': 'ADMIN', 'phone': ''}
-        )
-
-        # 2. Security Personnel
-        sec_user, _ = User.objects.get_or_create(
-            username="security",
-            defaults={'email': 'security@example.com', 'first_name': 'Security', 'last_name': 'Officer'}
-        )
-        sec_user.email = 'security@example.com'
-        sec_user.first_name = 'Security'
-        sec_user.last_name = 'Officer'
-        sec_user.set_password("security123")
-        sec_user.is_active = True
-        sec_user.save()
-        UserProfile.objects.update_or_create(
-            user=sec_user,
-            defaults={'role': 'SECURITY', 'phone': ''}
-        )
-
-        # 3. Vehicle Driver
-        driver_user, _ = User.objects.get_or_create(
-            username="driver",
-            defaults={'email': 'driver@example.com', 'first_name': 'Demo', 'last_name': 'Driver'}
-        )
-        driver_user.email = 'driver@example.com'
-        driver_user.first_name = 'Demo'
-        driver_user.last_name = 'Driver'
-        driver_user.set_password("driver123")
-        driver_user.is_active = True
-        driver_user.save()
-        UserProfile.objects.update_or_create(
-            user=driver_user,
-            defaults={'role': 'DRIVER', 'phone': '', 'assigned_vehicle_number': 'KA-25-EA-1024'}
-        )
-
-        for username in ('admin', 'security', 'driver'):
-            clear_login_failures(username)
-
-        # Campus role-based access demo (sub-zones, people, rules)
-        from .access_demo import seed_access_demo
-        seed_access_demo()
-
-        return Response({
-            "message": "Demo restricted zones, vehicles, and role accounts initialized successfully!",
-            "zones_count": RestrictedZone.objects.count(),
-            "vehicles_count": Vehicle.objects.count(),
-            "accounts": ["admin", "security", "driver"],
-            "credentials_file": "cred.txt"
-        })
+        result = seed_demo_data()
+        return Response(result)
 
 
 class RegisterAPIView(APIView):
@@ -514,19 +383,37 @@ class RegisterAPIView(APIView):
         sms_opt_in = bool(request.data.get('sms_alerts_opt_in', False))
         reg_latitude = request.data.get('latitude')
         reg_longitude = request.data.get('longitude')
+        member_role = None
+        member_id = str(request.data.get('member_id') or '').strip().upper()
+
+        if role == 'MEMBER':
+            # Self-registered person: always the Basic user role (no role choice);
+            # the administrator assigns the real role later.
+            from .access import SELF_SERVICE_ROLE, ensure_builtins
+            ensure_builtins()
+            member_role = AccessRole.objects.get(code=SELF_SERVICE_ROLE)
+            if member_id and not VEHICLE_RE.match(member_id):
+                return error_response('ID may contain letters, digits, spaces and hyphens (3-30).')
+            if member_id and Vehicle.objects.filter(vehicle_number=member_id).exists():
+                return error_response('This ID is already registered. Ask the administrator for your login.')
+            if not full_name:
+                return error_response('Full name is required.')
 
         if not username or not password:
             return error_response('Username and password are required.')
         if not USERNAME_RE.match(username):
             return error_response('Username must be 3-150 characters: letters, digits and . @ + - _ only.')
-        if role not in ('ADMIN', 'SECURITY', 'DRIVER'):
-            return error_response('Role must be DRIVER, SECURITY or ADMIN.')
+        if role not in ('ADMIN', 'SECURITY', 'DRIVER', 'MEMBER'):
+            return error_response('Role must be MEMBER, DRIVER, SECURITY or ADMIN.')
         if email:
             try:
                 validate_email(email)
             except DjangoValidationError:
                 return error_response('Enter a valid email address.')
-        if not _validate_phone(phone):
+        if role == 'MEMBER':
+            if phone and not _validate_phone(phone):
+                return error_response('Phone must contain 7 to 15 digits.')
+        elif not _validate_phone(phone):
             return error_response('A valid phone number containing 7 to 15 digits is required.')
         if role == 'DRIVER' and vehicle_number and not VEHICLE_RE.match(vehicle_number):
             return error_response('Vehicle number may contain letters, digits, spaces and hyphens (3-30).')
@@ -550,6 +437,7 @@ class RegisterAPIView(APIView):
             return error_response(' '.join(exc.messages))
 
         needs_approval = role in ('ADMIN', 'SECURITY')
+        stored_role = 'DRIVER' if role == 'MEMBER' else role
         with transaction.atomic():
             user = User.objects.create_user(
                 username=username, email=email, password=password,
@@ -558,7 +446,7 @@ class RegisterAPIView(APIView):
             )
             profile = UserProfile.objects.create(
                 user=user,
-                role=role,
+                role=stored_role,
                 phone=phone,
                 assigned_vehicle_number=vehicle_number if role == 'DRIVER' else '',
                 sms_alerts_opt_in=sms_opt_in,
@@ -575,10 +463,15 @@ class RegisterAPIView(APIView):
                     vehicle_number=vehicle_number,
                     defaults={'driver_name': full_name or username, 'driver_phone': phone, 'vehicle_type': 'CAR'}
                 )
+            if role == 'MEMBER':
+                from .access import link_member, next_member_id
+                link_member(profile, member_id or next_member_id(member_role), full_name, phone, member_role)
 
         if needs_approval:
             return Response({
-                'message': 'Account created. An administrator must approve security/admin accounts '
+                'message': ('Account created. The administrator will verify your role and approve the account '
+                            'before you can sign in.') if role == 'MEMBER' else
+                           'Account created. An administrator must approve security/admin accounts '
                            'before you can sign in.',
                 'pending_approval': True,
                 'user': serialize_user(user),
@@ -586,7 +479,8 @@ class RegisterAPIView(APIView):
 
         token, expires_at = issue_token(user, request)
         return Response({
-            'message': 'Account created successfully',
+            'message': ('Account created with the Basic user role. Ask the administrator to assign your role.'
+                        if role == 'MEMBER' else 'Account created successfully'),
             'pending_approval': False,
             'token': token,
             'expires_at': expires_at.isoformat(),
@@ -799,6 +693,7 @@ def _admin_user_row(user):
         'phone': profile.phone if profile else '',
         'assigned_vehicle_number': profile.assigned_vehicle_number if profile else '',
         'sms_alerts_opt_in': profile.sms_alerts_opt_in if profile else False,
+        **(member_info(profile) if profile else {}),
     }
 
 
@@ -819,11 +714,22 @@ class AdminUsersAPIView(APIView):
         full_name = ' '.join(str(request.data.get('full_name') or '').split())[:150]
         email = str(request.data.get('email') or '').strip()
         vehicle_number = str(request.data.get('assigned_vehicle_number') or '').strip().upper()
+        generated = None
+        if request.data.get('generate_password'):
+            from .access import generate_password
+            password = generated = generate_password()
+        member_role = None
+        if role == 'MEMBER':
+            member_role = AccessRole.objects.filter(code=str(request.data.get('access_role') or '').strip().lower()).first()
+            if member_role is None:
+                return error_response('Choose the access role for this person.')
+            if vehicle_number and not VEHICLE_RE.match(vehicle_number):
+                return error_response('ID may contain letters, digits, spaces and hyphens (3-30).')
 
         if not USERNAME_RE.match(username):
             return error_response('Username must be 3-150 characters: letters, digits and . @ + - _ only.')
-        if role not in ('ADMIN', 'SECURITY', 'DRIVER'):
-            return error_response('Role must be DRIVER, SECURITY or ADMIN.')
+        if role not in ('ADMIN', 'SECURITY', 'DRIVER', 'MEMBER'):
+            return error_response('Role must be MEMBER, DRIVER, SECURITY or ADMIN.')
         if User.objects.filter(username__iexact=username).exists():
             return error_response('Username already exists.')
         if phone and not _validate_phone(phone):
@@ -843,10 +749,16 @@ class AdminUsersAPIView(APIView):
             user = User.objects.create_user(username=username, password=password, email=email,
                                             first_name=first_name[:150], last_name=last_name[:150],
                                             is_staff=(role == 'ADMIN'), is_superuser=(role == 'ADMIN'))
-            UserProfile.objects.create(user=user, role=role, phone=phone,
-                                       assigned_vehicle_number=vehicle_number if role == 'DRIVER' else '')
-        return Response({'user': _admin_user_row(user), 'message': f'User {username} created.'},
-                        status=status.HTTP_201_CREATED)
+            profile = UserProfile.objects.create(user=user, role='DRIVER' if role == 'MEMBER' else role, phone=phone,
+                                                 assigned_vehicle_number=vehicle_number if role == 'DRIVER' else '')
+            if role == 'MEMBER':
+                from .access import link_member, next_member_id
+                link_member(profile, vehicle_number or next_member_id(member_role), full_name, phone, member_role,
+                            str(request.data.get('organisation_unit') or '')[:100])
+        body = {'user': _admin_user_row(user), 'message': f'User {username} created.'}
+        if generated:
+            body['generated_password'] = generated  # shown once; only the hash is stored
+        return Response(body, status=status.HTTP_201_CREATED)
 
 
 class AdminUserDetailAPIView(APIView):

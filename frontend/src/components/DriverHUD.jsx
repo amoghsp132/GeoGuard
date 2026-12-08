@@ -53,7 +53,7 @@ function MiniMapPinger({ onMapClick }) {
 export default function DriverHUD({ 
   presetRoutes, 
   zones = [],
-  selectedVehicleNumber = 'KA-25-EA-1024',
+  selectedVehicleNumber = 'STU-1021',
   driverAlert,
   soundEnabled,
   setSoundEnabled,
@@ -66,7 +66,8 @@ export default function DriverHUD({
   const [simSpeed, setSimSpeed] = useState(2500);
 
   const [isOnline, setIsOnline] = useState(true);
-  const [deviceGpsActive, setDeviceGpsActive] = useState(false);
+  // GPS is on by default for field users (their own phone); staff start it by hand.
+  const [deviceGpsActive, setDeviceGpsActive] = useState(!canSimulateOthers);
   const [deviceGpsError, setDeviceGpsError] = useState('');
   const [pingError, setPingError] = useState('');
   const [deviceCoords, setDeviceCoords] = useState(null);
@@ -177,6 +178,36 @@ export default function DriverHUD({
     }
   };
 
+  // Keep the screen on while live GPS runs: a web page cannot track once the
+  // tab is closed or the phone locks, so the wake lock keeps tracking alive.
+  const wakeLockRef = useRef(null);
+  const [wakeLockOn, setWakeLockOn] = useState(false);
+  useEffect(() => {
+    if (!deviceGpsActive || !('wakeLock' in navigator)) return undefined;
+    let cancelled = false;
+    const acquire = async () => {
+      try {
+        const lock = await navigator.wakeLock.request('screen');
+        if (cancelled) { lock.release(); return; }
+        wakeLockRef.current = lock;
+        setWakeLockOn(true);
+        lock.addEventListener('release', () => setWakeLockOn(false));
+      } catch {
+        setWakeLockOn(false);
+      }
+    };
+    acquire();
+    // The browser drops the lock when the tab is hidden; take it again on return.
+    const reacquire = () => { if (document.visibilityState === 'visible') acquire(); };
+    document.addEventListener('visibilitychange', reacquire);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', reacquire);
+      wakeLockRef.current?.release().catch(() => {});
+      wakeLockRef.current = null;
+    };
+  }, [deviceGpsActive]);
+
   // Real Hardware GPS Watcher
   useEffect(() => {
     if (deviceGpsActive) {
@@ -191,7 +222,7 @@ export default function DriverHUD({
           const lat = position.coords.latitude;
           const lng = position.coords.longitude;
           const accuracy = position.coords.accuracy;
-          const speed = position.coords.speed ? (position.coords.speed * 3.6) : 32.0;
+          const speed = position.coords.speed ? (position.coords.speed * 3.6) : 0.0;
           const heading = position.coords.heading || 0.0;
 
           setDeviceCoords({ lat, lng });
@@ -201,10 +232,15 @@ export default function DriverHUD({
           dispatchGpsPing(lat, lng, speed, heading);
         },
         (error) => {
-          setDeviceGpsError(error.message);
+          // A slow first fix (timeout) is not fatal: keep watching. Permission denied or no GPS stops it.
+          if (error.code === 3) {
+            setDeviceGpsError('Waiting for a GPS fix… move near a window or outdoors.');
+            return;
+          }
+          setDeviceGpsError(error.code === 1 ? 'Location permission is blocked. Allow location for this site in the browser settings.' : error.message);
           setDeviceGpsActive(false);
         },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
       );
     } else {
       if (watchIdRef.current !== null) {
@@ -410,6 +446,11 @@ export default function DriverHUD({
             <Radio className="w-4 h-4" />
             <span>{deviceGpsActive ? 'Stop Phone Live GPS' : 'Stream My Phone Live GPS'}</span>
           </button>
+          {deviceGpsActive && (
+            <p className="mt-2 text-[11px] text-neutral-400">
+              {wakeLockOn ? 'Screen kept awake so tracking continues. ' : ''}Keep this page open: browsers stop location when the tab is closed or the phone is locked.
+            </p>
+          )}
         </div>
 
       </div>

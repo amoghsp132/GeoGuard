@@ -311,3 +311,4 @@ export const checkSubjectAccess = (subject) => apiFetch(`/access/check/?subject=
 export const createSubject = (data) => apiFetch('/vehicles/', { method: 'POST', body: data });
 export const updateSubject = (id, data) => apiFetch(`/vehicles/${id}/`, { method: 'PATCH', body: data });
 export const deleteSubject = (id) => apiFetch(`/vehicles/${id}/`, { method: 'DELETE' });
+export const fetchPublicAccessRoles = () => apiFetch('/public/access-roles/');

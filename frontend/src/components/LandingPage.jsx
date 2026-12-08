@@ -25,7 +25,7 @@ const FEATURES = [
   { icon: Route, title: 'Road-aware early warning', text: 'Distance and ETA to the zone boundary are measured along the road network (OSRM), so drivers are warned before the turn, not after it.' },
   { icon: ShieldAlert, title: 'Instant breach detection', text: 'Every GPS ping is checked against the zone polygons. A breach opens an incident and reaches the security desk over WebSockets.' },
   { icon: MapPin, title: 'Live operations map', text: 'Vehicles, geofences, a risk queue, live feed and 24-hour activity in one map-centred workspace.' },
-  { icon: Radio, title: 'Bystander broadcast', text: 'Warn everyone nearby at once: live alert page, push, SMS, and Wi-Fi/BLE beacons from an ordinary laptop. No GPS needed from them.' },
+  { icon: Radio, title: 'Bystander broadcast', text: 'Warn everyone nearby at once: live alert page, push notifications and Wi-Fi/BLE beacons from an ordinary laptop. No GPS needed from them.' },
   { icon: BarChart3, title: 'Audit and analytics', text: 'Every warning, breach and response is logged and exportable, with response-time and compliance metrics.' },
   { icon: Lock, title: 'Secure by design', text: 'Token sessions, role-based access, approval for staff accounts, lockout on repeated failures.' },
 ];
@@ -142,7 +142,7 @@ export default function LandingPage({ onGoToSignup, onGoToLogin }) {
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold text-white"><Bell className="h-3 w-3 text-lime-300" />Live feed</p>
                 <div className="mt-2 flex gap-2">
                   <span className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-md bg-amber-400/10 text-amber-300"><Navigation className="h-3 w-3" /></span>
-                  <p className="text-[11px] leading-snug text-neutral-200">KA-25-EA-1024 approaching<br /><span className="text-neutral-500">249 m by road · ETA 31 s</span></p>
+                  <p className="text-[11px] leading-snug text-neutral-200">Visitor VIS-0457 approaching<br /><span className="text-neutral-500">Examination Cell · 22 m · no access</span></p>
                 </div>
                 <div className="mt-2 flex gap-2">
                   <span className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-md bg-red-500/10 text-red-400"><ShieldAlert className="h-3 w-3" /></span>

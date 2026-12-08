@@ -53,7 +53,7 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
               Sign in
             </h1>
             <p className="text-sm text-neutral-400 mt-2">
-              Administrators, security operators and field users.
+              Use the username and password issued by your administrator.
             </p>
           </div>
 
@@ -162,7 +162,7 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
                 ['Who may go where, and when', 'Roles, zones and time windows in one access matrix.'],
                 ['People and vehicles', 'Students, staff, residents, visitors and vehicles tracked by GPS.'],
                 ['Breaches in under a second', 'Warning on approach, live incident, audit trail.'],
-                ['Warn everyone nearby', 'Alert page, push, SMS, Wi-Fi and BLE beacons.'],
+                ['Warn everyone nearby', 'Alert page, push notifications, Wi-Fi and BLE beacons.'],
               ].map(([title, text]) => (
                 <li key={title} className="flex gap-3">
                   <span className="mt-1.5 h-2 w-2 shrink-0 rounded-[1px]" style={{ background: '#4d8ef0' }} />

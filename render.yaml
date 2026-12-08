@@ -1,0 +1,35 @@
+# One-click hosting on Render (free plan): https://render.com
+# Render -> New -> Blueprint -> pick this GitHub repo -> fill the passwords -> Apply.
+# Free plan: the service sleeps after 15 minutes without traffic (about 1 minute to wake),
+# and its disk is wiped on restart, so the college demo is loaded again on every start.
+services:
+  - type: web
+    name: geoguard
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health/
+    envVars:
+      - key: GEOGUARD_ENV
+        value: production
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_ALLOWED_HOSTS
+        value: .onrender.com
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        value: https://*.onrender.com
+      - key: GEOGUARD_BEHIND_HTTPS_PROXY
+        value: "1"
+      - key: GEOGUARD_SITE_NAME
+        value: GeoGuard
+      - key: GEOGUARD_LOAD_DEMO
+        value: "1"
+      - key: GEOGUARD_DEMO_ADMIN_PASSWORD
+        sync: false
+      - key: GEOGUARD_DEMO_SECURITY_PASSWORD
+        sync: false
+      - key: GEOGUARD_DEMO_DRIVER_PASSWORD
+        sync: false
+      - key: GEOGUARD_AUTO_BROADCAST_CHANNELS
+        value: web,push
+      - key: GEOGUARD_SMS_PROVIDER
+        value: console

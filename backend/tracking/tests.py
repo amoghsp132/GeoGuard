@@ -60,13 +60,13 @@ class CampusDemoTests(SeededTestCase):
 
     def test_location_ping_rejects_out_of_range_coordinates(self):
         response = self.security.post('/api/vehicles/location/', {
-            'vehicle_number': 'KA-25-EA-1024', 'latitude': 95, 'longitude': 75}, format='json')
+            'vehicle_number': 'STU-1021', 'latitude': 95, 'longitude': 75}, format='json')
         self.assertEqual(response.status_code, 400)
 
     def test_driver_can_only_report_assigned_vehicle(self):
         with patch('tracking.services.query_osrm_road_distance', return_value=(900.0, 90.0, [], False)):
             own = self.driver.post('/api/vehicles/location/', {
-                'vehicle_number': 'KA-25-EA-1024', 'latitude': 15.46, 'longitude': 74.99}, format='json')
+                'vehicle_number': 'STU-1021', 'latitude': 15.46, 'longitude': 74.99}, format='json')
             other = self.driver.post('/api/vehicles/location/', {
                 'vehicle_number': 'KA-25-MB-4412', 'latitude': 15.46, 'longitude': 74.99}, format='json')
         self.assertEqual(own.status_code, 200)
@@ -160,7 +160,7 @@ class AuthTests(SeededTestCase):
         self.assertEqual(self.anon.get('/api/admin/users/').status_code, 401)
         # Drivers only see their own vehicle.
         numbers = [v['vehicle_number'] for v in self.driver.get('/api/vehicles/').json()]
-        self.assertEqual(numbers, ['KA-25-EA-1024'])
+        self.assertEqual(numbers, ['STU-1021'])
 
     def test_violations_cannot_be_created_or_deleted_via_api(self):
         self.assertEqual(self.security.post('/api/violations/', {}, format='json').status_code, 405)

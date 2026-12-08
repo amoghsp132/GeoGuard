@@ -4,7 +4,7 @@ Security staff may read everything; only administrators may change it.
 """
 from django.db import transaction
 from rest_framework import status, viewsets
-from rest_framework.permissions import SAFE_METHODS, BasePermission
+from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -162,3 +162,17 @@ class AccessCheckAPIView(APIView):
         return Response({'subject': subject.vehicle_number, 'name': subject.driver_name,
                          'role': subject.access_role.name if subject.access_role else None,
                          'zones': results})
+
+
+class PublicAccessRolesAPIView(APIView):
+    """Roles a person can pick at sign-up (active for this site; not admin/security)."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from .access import SELF_SERVICE_EXCLUDED
+        site = SiteSettings.load()
+        roles = (AccessRole.objects.filter(role_set__in=site.active_role_sets())
+                 .exclude(code__in=SELF_SERVICE_EXCLUDED).order_by('name'))
+        return Response({'site_name': site.site_name,
+                         'roles': [{'code': r.code, 'name': r.name, 'description': r.description} for r in roles]})

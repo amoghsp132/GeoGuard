@@ -6,6 +6,8 @@ from django.utils import timezone
 
 from .access import AccessDecision, decide, load_rules_for_role
 from .models import AccessRole, AreaType, RestrictedZone, Vehicle, ViolationLog, ZoneAccessRule
+from rest_framework.test import APIClient
+
 from .tests import SeededTestCase
 
 # Wednesday 9 Dec 2026, 14:30 IST (inside visitor and faculty hours)
@@ -163,4 +165,60 @@ class AccessApiTests(SeededTestCase):
         self.assertEqual(r.status_code, 200)
         names = {z['zone_name']: z['allowed'] for z in r.json()['zones']}
         self.assertFalse(names['Examination Cell'])
-        self.assertFalse(names['Dharwad Cantonment Security Zone'])
+        self.assertFalse(names['Server Room - IT Block'])
+        self.assertNotIn('Dharwad Cantonment Security Zone', names)
+
+
+class CollegeDemoTests(SeededTestCase):
+    def test_reseed_removes_city_demo_and_keeps_college_only(self):
+        RestrictedZone.objects.create(name='Dharwad Cantonment Security Zone', zone_type='CANTONMENT',
+                                      coordinates=[[15.44, 75.00], [15.44, 75.01], [15.43, 75.01], [15.44, 75.00]])
+        Vehicle.objects.create(vehicle_number='KA-25-EA-1024', driver_name='Old demo')
+        from .access_demo import seed_access_demo
+        result = seed_access_demo()
+        self.assertFalse(RestrictedZone.objects.filter(name='Dharwad Cantonment Security Zone').exists())
+        self.assertFalse(Vehicle.objects.filter(vehicle_number='KA-25-EA-1024').exists())
+        self.assertEqual(RestrictedZone.objects.count(), result['zones'])
+        self.assertEqual(Vehicle.objects.filter(subject_type='PERSON').count(), 10)
+        self.assertIsNone(Vehicle.objects.get(vehicle_number='KA-25-MB-4412').access_role)
+
+
+class MemberAccountTests(SeededTestCase):
+    def test_public_roles_hide_admin_and_security(self):
+        codes = {r['code'] for r in APIClient().get('/api/public/access-roles/').json()['roles']}
+        self.assertIn('student', codes)
+        self.assertNotIn('admin', codes)
+        self.assertNotIn('security', codes)
+
+    def test_self_signup_gets_basic_role_and_can_sign_in(self):
+        anon = APIClient()
+        r = anon.post('/api/auth/register/', {'role': 'MEMBER', 'access_role': 'faculty', 'full_name': 'Kiran Rao',
+                                              'username': 'kiran.rao', 'password': 'Campus#2026x'}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertFalse(r.json()['pending_approval'])
+        user = r.json()['user']
+        self.assertTrue(user['assigned_vehicle_number'].startswith('USR-'))
+        self.assertEqual(user['access_role'], 'basic')          # requested 'faculty' is ignored
+        subject = Vehicle.objects.get(vehicle_number=user['assigned_vehicle_number'])
+        self.assertEqual(subject.subject_type, 'PERSON')
+        login = anon.post('/api/auth/login/', {'username': 'kiran.rao', 'password': 'Campus#2026x'}, format='json')
+        self.assertEqual(login.status_code, 200)
+
+    def test_self_signup_cannot_claim_an_existing_id(self):
+        r = APIClient().post('/api/auth/register/', {'role': 'MEMBER', 'full_name': 'Not Rahul', 'member_id': 'STU-1021',
+                                                     'username': 'fake.rahul', 'password': 'Campus#2026x'}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(Vehicle.objects.get(vehicle_number='STU-1021').driver_name, 'Rahul Patil')
+
+    def test_admin_generates_credentials_for_a_member(self):
+        r = self.admin.post('/api/admin/users/', {'role': 'MEMBER', 'access_role': 'faculty', 'full_name': 'Dr. Asha Rao',
+                                                   'username': 'asha.rao', 'generate_password': True,
+                                                   'assigned_vehicle_number': 'FAC-0999'}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        pwd = r.json()['generated_password']
+        self.assertGreaterEqual(len(pwd), 12)
+        self.assertEqual(r.json()['user']['access_role'], 'faculty')
+        login = APIClient().post('/api/auth/login/', {'username': 'asha.rao', 'password': pwd}, format='json')
+        self.assertEqual(login.status_code, 200)
+        self.assertEqual(login.json()['user']['assigned_vehicle_number'], 'FAC-0999')
+        self.assertEqual(login.json()['user']['access_role_name'], 'Faculty')

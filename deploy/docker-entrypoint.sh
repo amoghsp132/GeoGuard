@@ -14,4 +14,15 @@ if [ -n "$GEOGUARD_ADMIN_USERNAME" ] && [ -n "$GEOGUARD_ADMIN_PASSWORD" ]; then
   python manage.py bootstrap_admin --if-missing --username "$GEOGUARD_ADMIN_USERNAME"
 fi
 
+# Optional: load the college demo (hosted demo servers such as Render free tier,
+# whose disk is reset on every restart).
+if [ "${GEOGUARD_LOAD_DEMO:-0}" = "1" ]; then
+  python manage.py load_demo --if-empty
+fi
+
+# Bind to the port the platform gives us (Render sets PORT).
+if [ -n "$PORT" ] && [ "$1" = "daphne" ]; then
+  exec daphne -b 0.0.0.0 -p "$PORT" --proxy-headers core_backend.asgi:application
+fi
+
 exec "$@"

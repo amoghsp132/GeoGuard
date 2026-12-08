@@ -23,6 +23,7 @@ BUILTIN_ROLES = [
     ('security', 'Security staff', 'COMMON', '#0f766e', 'Guards and patrol teams'),
     ('visitor', 'Visitor', 'COMMON', '#b45309', 'Registered guest with a visitor pass'),
     ('contractor', 'Contractor', 'COMMON', '#6d28d9', 'Vendors, delivery and maintenance contractors'),
+    ('basic', 'Basic user', 'COMMON', '#64748b', 'Self-registered account; minimal access until the admin assigns a role'),
     ('student', 'Student', 'CAMPUS', '#2563eb', 'Enrolled student'),
     ('faculty', 'Faculty', 'CAMPUS', '#0369a1', 'Teaching staff'),
     ('staff', 'Non-teaching staff', 'CAMPUS', '#475569', 'Office, lab and support staff'),
@@ -124,3 +125,55 @@ def decide(subject, zone, rules_by_zone, now=None):
     if _within(rule, local_dt):
         return AccessDecision(True, f"Role '{role.name}' permitted ({window})", window)
     return AccessDecision(False, f"Role '{role.name}' permitted in {zone.name} only {window}", window)
+
+
+# ---------------------------------------------------------------------------
+# Accounts for tracked people ("campus members")
+# ---------------------------------------------------------------------------
+
+# Self sign-up never chooses a role: it always gets the Basic user role.
+# Real roles (student, faculty, ...) come from credentials issued by an administrator.
+SELF_SERVICE_ROLE = 'basic'
+SELF_SERVICE_EXCLUDED = ('admin', 'security')
+ID_PREFIX = {'basic': 'USR', 'student': 'STU', 'faculty': 'FAC', 'staff': 'STF', 'visitor': 'VIS', 'contractor': 'CON',
+             'resident': 'RES', 'domestic-staff': 'DOM', 'maintenance': 'MNT', 'security': 'SEC', 'admin': 'ADM'}
+
+
+def next_member_id(role):
+    """Suggest the next free ID such as STU-1004 for a role."""
+    from .models import Vehicle
+    prefix = ID_PREFIX.get(role.code, role.code[:3].upper())
+    n = Vehicle.objects.filter(vehicle_number__startswith=f'{prefix}-').count() + 1001
+    while Vehicle.objects.filter(vehicle_number=f'{prefix}-{n}').exists():
+        n += 1
+    return f'{prefix}-{n}'
+
+
+def link_member(profile, member_id, full_name, phone, role, unit=''):
+    """Make this account a tracked person with an access role.
+
+    An existing record with the same ID keeps the role an administrator gave it.
+    """
+    from .models import Vehicle
+    subject, created = Vehicle.objects.get_or_create(vehicle_number=member_id, defaults={
+        'driver_name': full_name or profile.user.username, 'driver_phone': phone or '',
+        'subject_type': 'PERSON', 'vehicle_type': 'CAR', 'access_role': role,
+        'organisation_unit': unit, 'is_active_tracking': True})
+    if not created and subject.access_role is None and role is not None:
+        subject.access_role = role
+        subject.save(update_fields=['access_role'])
+    profile.role = 'DRIVER'
+    profile.assigned_vehicle_number = member_id
+    profile.save(update_fields=['role', 'assigned_vehicle_number'])
+    return subject
+
+
+def generate_password(length=12):
+    import secrets
+    import string
+    alphabet = string.ascii_letters + string.digits
+    while True:
+        core = ''.join(secrets.choice(alphabet) for _ in range(length - 2))
+        pwd = core + secrets.choice('@#$%&*') + secrets.choice(string.digits)
+        if any(c.islower() for c in pwd) and any(c.isupper() for c in pwd):
+            return pwd

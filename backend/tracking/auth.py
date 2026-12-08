@@ -85,7 +85,23 @@ def serialize_user(user):
         'assigned_vehicle_number': profile.assigned_vehicle_number,
         'sms_alerts_opt_in': profile.sms_alerts_opt_in,
         'is_active': user.is_active,
+        **member_info(profile),
     }
+
+
+def member_info(profile):
+    """Tracked-person details for field-user accounts (empty for staff accounts)."""
+    from .models import Vehicle
+    number = (profile.assigned_vehicle_number or '').strip()
+    if not number:
+        return {'subject_type': None, 'access_role': None, 'access_role_name': None}
+    subject = Vehicle.objects.select_related('access_role').filter(vehicle_number=number).first()
+    if subject is None:
+        return {'subject_type': None, 'access_role': None, 'access_role_name': None}
+    role = subject.access_role
+    return {'subject_type': subject.subject_type,
+            'access_role': role.code if role else None,
+            'access_role_name': role.name if role else None}
 
 
 class _RolePermission(BasePermission):

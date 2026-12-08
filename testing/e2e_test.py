@@ -41,7 +41,7 @@ s,routes=req('GET','/api/simulation/routes/',t=tok)
 async def main():
     pub=await websockets.connect(B.replace('http','ws')+'/ws/public/')
     sec=await websockets.connect(B.replace('http','ws')+'/ws/security/?token='+tok)
-    drv=await websockets.connect(B.replace('http','ws')+'/ws/driver/KA-25-EA-1024/?token='+dtok)
+    drv=await websockets.connect(B.replace('http','ws')+'/ws/driver/STU-1021/?token='+dtok)
     got={'pub':[],'sec':[],'drv':[]}
     async def drain(ws,k):
         try:
@@ -61,12 +61,12 @@ async def main():
     for t in tasks: t.cancel()
     return out,got
 out,got=asyncio.run(main())
-s3=out['safe_outer_bypass'][0]; tc('TC-06','Normal transit (Route 3, outer bypass)','All fixes NORMAL, no incident',' > '.join(x[:6] for x in s3),all(x=='NORMAL' for x in s3))
-s1=out['campus_cantonment_breach'][0]; fw=next((k for k,x in enumerate(s1) if x and x.startswith('APPRO')),None); fv=next((k for k,x in enumerate(s1) if x and x.startswith('VIOLA')),None)
-tc('TC-07','Approach warning before entry (Route 1)','APPROACHING_WARNING before VIOLATION_INSIDE',' > '.join((x or '?')[:6] for x in s1),fw is not None and fv is not None and fw<fv)
+s3=out['student_hostel_ok'][0]; tc('TC-06','Permitted movement (Route 4, student to hostel)','All fixes NORMAL, no incident',' > '.join(x[:6] for x in s3),all(x=='NORMAL' for x in s3))
+s1=out['campus_boundary_breach'][0]; fw=next((k for k,x in enumerate(s1) if x and x.startswith('APPRO')),None); fv=next((k for k,x in enumerate(s1) if x and x.startswith('VIOLA')),None)
+tc('TC-07','Approach warning before entry (Route 1, unregistered truck)','APPROACHING_WARNING before VIOLATION_INSIDE',' > '.join((x or '?')[:6] for x in s1),fw is not None and fv is not None and fw<fv)
 s,v=req('GET','/api/violations/',t=tok); vs=lst(v)
-per=[x for x in vs if 'EA-1024' in json.dumps(x)]
-tc('TC-08','Perimeter breach creates one incident (Route 1)','Exactly 1 ACTIVE incident for the vehicle despite 4 inside fixes',f'{len(per)} incident(s) for KA-25-EA-1024; {len(vs)} total across routes',len(per)==1)
+per=[x for x in vs if 'MB-4412' in json.dumps(x)]
+tc('TC-08','Perimeter breach creates one incident (Route 1)','Exactly 1 ACTIVE incident for the vehicle despite repeated inside fixes',f'{len(per)} incident(s) for KA-25-MB-4412; {len(vs)} total across routes',len(per)==1)
 types={k:sorted({m.get('type') for _,m in got[k]}) for k in got}
 viol_ws=any(m.get('type')=='VEHICLE_UPDATE' and 'VIOLATION' in json.dumps(m) for _,m in got['sec'])
 hud=any(m.get('type')=='HUD_ALERT' for _,m in got['drv'])
@@ -102,7 +102,7 @@ s1_,h1=req('POST','/api/agent/heartbeat/',{'radio_state':{}},h={'X-GeoGuard-Agen
 s,r=req('POST',f'/api/beacon-nodes/{nid}/rotate-key/',{},atok); key2=r['agent_key']
 s2_,_=req('POST','/api/agent/heartbeat/',{'radio_state':{}},h={'X-GeoGuard-Agent-Key':key}); s3_,_=req('POST','/api/agent/heartbeat/',{'radio_state':{}},h={'X-GeoGuard-Agent-Key':key2})
 tc('TC-17','Beacon agent key rotation','Old key rejected, new key accepted',f'before rotate {s1_}; old key after {s2_}; new key {s3_}',s1_==200 and s2_ in (401,403) and s3_==200)
-s,r=req('POST','/api/vehicles/location/',{'vehicle_number':'KA-25-EA-1024','latitude':95,'longitude':75},tok); tc('TC-18','Reject out-of-range GPS (lat 95)','400 Bad Request',f'HTTP {s}',s==400)
+s,r=req('POST','/api/vehicles/location/',{'vehicle_number':'STU-1021','latitude':95,'longitude':75},tok); tc('TC-18','Reject out-of-range GPS (lat 95)','400 Bad Request',f'HTTP {s}',s==400)
 s,r=req('POST','/api/vehicles/location/',{'vehicle_number':'KA-25-MB-4412','latitude':15.45,'longitude':75.0},dtok); tc('TC-19','Driver cannot report another vehicle','403 Forbidden',f'HTTP {s}',s==403)
 s,r=req('GET','/api/dashboard/analytics/',t=tok); tc('TC-20','Analytics endpoint','Hourly series returned',f'HTTP {s}, keys {list(r)[:5]}',s==200)
 with urllib.request.urlopen(B+'/alert/') as x: s=x.status; body=x.read()

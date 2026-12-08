@@ -68,7 +68,13 @@ function Get-TetheringManager {
         try {
             $capability = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::GetTetheringCapabilityFromConnectionProfile($p)
             if ($capability.ToString() -ne 'Enabled') { $lastReason = "Hotspot capability: $capability"; continue }
-            return @{ manager = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($p); reason = '' }
+            $m = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($p)
+            # E_FAIL here usually means Mobile Hotspot was never set up on this PC or the profile cannot host it.
+            try { $null = $m.GetCurrentAccessPointConfiguration() } catch {
+                $lastReason = "Mobile Hotspot is not set up for '$($p.ProfileName)'. Turn it on once by hand in Settings."
+                continue
+            }
+            return @{ manager = $m; reason = '' }
         } catch {
             $lastReason = $_.Exception.Message
         }

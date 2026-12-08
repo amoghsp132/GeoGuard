@@ -10,7 +10,6 @@ import {
   Globe,
   KeyRound,
   Loader2,
-  MessageSquare,
   Plus,
   Power,
   Radio,
@@ -38,7 +37,6 @@ import {
 const CHANNELS = [
   { id: 'web', label: 'Live alert page', icon: Globe, hint: 'Phones/PCs with the alert page open (Wi-Fi, LAN or internet). Always on.' },
   { id: 'push', label: 'Push notifications', icon: Bell, hint: 'Phones that tapped "Get alerts" on the alert page once. Works with the page closed (HTTPS).' },
-  { id: 'sms', label: 'SMS', icon: MessageSquare, hint: 'Registered users who opted in to SMS alerts.' },
   { id: 'wifi', label: 'Wi-Fi name beacon', icon: Wifi, hint: 'On-site agent renames its hotspot to the warning. Shows in every nearby phone\'s Wi-Fi list. No app or GPS.' },
   { id: 'ble', label: 'Bluetooth LE beacon', icon: Bluetooth, hint: 'On-site agent advertises a BLE beacon for receiver apps.' },
 ];
@@ -613,7 +611,7 @@ export default function BroadcastConsole({ currentUser, zones = [], broadcastEve
         <div>
           <h2 className="text-xl font-black text-white flex items-center gap-2"><Radio className="w-5 h-5" /> Bystander Alerts</h2>
           <p className="text-xs text-neutral-400 mt-1 max-w-2xl">
-            Warn everyone near a restricted zone at once: the live alert page, push notifications, SMS to opted-in users,
+            Warn everyone near a restricted zone at once: the live alert page, push notifications,
             and on-site Wi-Fi/BLE beacons. No GPS is needed from people receiving the alert.
           </p>
         </div>
@@ -788,7 +786,6 @@ export default function BroadcastConsole({ currentUser, zones = [], broadcastEve
             <ul className="text-xs text-neutral-300 space-y-1.5">
               <li className="flex justify-between gap-2"><span>Alert pages open</span><span className="font-bold">{channelInfo.web?.listeners ?? 0}</span></li>
               <li className="flex justify-between gap-2"><span>Phones subscribed to push</span><span className="font-bold">{channelInfo.push?.subscribers ?? (channelInfo.push?.configured ? 0 : '—')}</span></li>
-              <li className="flex justify-between gap-2"><span>SMS opted-in users</span><span className="font-bold">{channelInfo.sms?.opted_in_users ?? 0}</span></li>
               <li className="flex justify-between gap-2"><span>Beacon agents online</span><span className="font-bold">{capabilities?.agents ? `${capabilities.agents.online}/${capabilities.agents.total}` : '—'}</span></li>
             </ul>
           </section>

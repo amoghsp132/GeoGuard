@@ -6,8 +6,6 @@ import {
   LogOut,
   Map as MapIcon,
   MapPin,
-  MessageSquare,
-  MessageSquareOff,
   Navigation,
   Radio,
   Search,
@@ -17,7 +15,6 @@ import {
   KeyRound,
   Users,
 } from 'lucide-react';
-import { updateMe } from '../api';
 import BrandMark from './BrandMark';
 
 const TABS = [
@@ -48,14 +45,12 @@ export default function Header({
   onUserUpdated,
   siteName = '',
 }) {
-  const [savingSms, setSavingSms] = useState(false);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const searchRef = useRef(null);
   const role = currentUser?.role;
   const isStaff = role === 'ADMIN' || role === 'SECURITY';
-  const smsOn = Boolean(currentUser?.sms_alerts_opt_in);
   const activeIncidents = stats?.active_violations ?? 0;
 
   const tabs = TABS.filter(t => (t.admin ? role === 'ADMIN' : t.staff ? isStaff : true));
@@ -80,22 +75,6 @@ export default function Header({
     if (onSearchSelect) onSearchSelect(result);
   };
 
-  const toggleSmsAlerts = async () => {
-    if (!currentUser) return;
-    if (!smsOn && !currentUser.phone) {
-      window.alert('Add a phone number to your account before enabling SMS alerts.');
-      return;
-    }
-    setSavingSms(true);
-    try {
-      const res = await updateMe({ sms_alerts_opt_in: !smsOn });
-      if (onUserUpdated) onUserUpdated(res.user);
-    } catch (err) {
-      window.alert(err.message || 'Could not update SMS alert preference.');
-    } finally {
-      setSavingSms(false);
-    }
-  };
 
   const RoleIcon = role === 'ADMIN' ? UserCheck : role === 'DRIVER' ? Car : Shield;
 
@@ -203,11 +182,6 @@ export default function Header({
                   <p className="text-xs font-semibold text-white">{currentUser?.full_name || currentUser?.username}</p>
                   <p className="text-[11px] text-neutral-400">@{currentUser?.username} · {currentUser?.phone || 'no phone'}</p>
                 </div>
-                <button type="button" onClick={toggleSmsAlerts} disabled={savingSms}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-neutral-200 hover:bg-white/[0.05] disabled:opacity-50">
-                  {smsOn ? <MessageSquare className="h-3.5 w-3.5 text-lime-300" /> : <MessageSquareOff className="h-3.5 w-3.5 text-neutral-500" />}
-                  SMS safety alerts: <span className={smsOn ? 'font-semibold text-lime-300' : 'text-neutral-400'}>{smsOn ? 'On' : 'Off'}</span>
-                </button>
                 <button type="button" onClick={onLogout}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-neutral-200 hover:bg-white/[0.05]">
                   <LogOut className="h-3.5 w-3.5" /> Sign out

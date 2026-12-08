@@ -32,7 +32,7 @@ import {
 // It never signs anyone in: the operator must log in with a real account first.
 const DEMO_MODE = new URLSearchParams(window.location.search).get('demo') === '1';
 const STAFF_ROLES = ['ADMIN', 'SECURITY'];
-const DEFAULT_SIM_VEHICLE = 'KA-25-EA-1024';
+const DEFAULT_SIM_VEHICLE = 'STU-1021';
 
 function clearDemoFlagFromUrl() {
   try {
