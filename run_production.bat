@@ -38,7 +38,6 @@ if "%BIND%"=="" set "BIND=127.0.0.1"
 pushd backend
 "..\venv\Scripts\python.exe" manage.py migrate --noinput || goto :failpop
 "..\venv\Scripts\python.exe" manage.py collectstatic --noinput || goto :failpop
-if not exist "vapid_keys.json" "..\venv\Scripts\python.exe" manage.py generate_vapid_keys
 "..\venv\Scripts\python.exe" manage.py bootstrap_admin --if-missing || goto :failpop
 "..\venv\Scripts\python.exe" manage.py seed_access_demo --if-empty
 "..\venv\Scripts\python.exe" manage.py check --deploy

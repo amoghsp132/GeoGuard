@@ -151,7 +151,6 @@ export default function LiveMap({
   setSoundEnabled,
   onRefresh,
   focusTarget,
-  broadcastEvent,
 }) {
   const mapRef = useRef(null);
   const [basemap, setBasemap] = useState('satellite');
@@ -178,7 +177,7 @@ export default function LiveMap({
   }, [latestAlert, loadAnalytics]);
 
 
-  // Live feed: new warnings/breaches and bystander broadcasts
+  // Live feed: new warnings and breaches
   useEffect(() => {
     if (!latestAlert || latestAlert.status === 'NORMAL') return;
     const key = `${latestAlert.vehicle_number}:${latestAlert.status}:${latestAlert.zone_id}`;
@@ -193,16 +192,6 @@ export default function LiveMap({
       }, ...prev].slice(0, 12);
     });
   }, [latestAlert]);
-
-  useEffect(() => {
-    if (!broadcastEvent || !broadcastEvent.title) return;
-    const key = `b:${broadcastEvent.id}:${broadcastEvent.status}`;
-    setFeed(prev => (prev.some(f => f.key === key) ? prev : [{
-      key, kind: 'BROADCAST', at: broadcastEvent.ended_at || broadcastEvent.started_at,
-      title: broadcastEvent.status === 'ACTIVE' ? `Bystander alert: ${broadcastEvent.title}` : `Alert ended: ${broadcastEvent.title}`,
-      detail: `${broadcastEvent.zone_name || 'All zones'} · ${(broadcastEvent.channels || []).join(', ')}`,
-    }, ...prev].slice(0, 12)));
-  }, [broadcastEvent]);
 
   const feedItems = useMemo(() => {
     if (feed.length) return feed;
@@ -449,7 +438,7 @@ export default function LiveMap({
             <Counter icon={ShieldAlert} label="Breaches" value={c.breaches_24h ?? 0} tone="text-red-400" />
             <Counter icon={CheckCircle2} label="Resolved" value={c.resolved_today ?? 0} />
             <Counter icon={Clock} label="Avg resolve" value={c.mean_minutes_to_resolve != null ? `${c.mean_minutes_to_resolve} m` : '—'} />
-            <Counter icon={Radio} label="Alerts sent" value={c.broadcasts_24h ?? 0} />
+            <Counter icon={Radio} label="Tracked" value={vehicles.length} />
             <Counter icon={MapPin} label="Zones" value={c.active_zones ?? activeZones.length} />
           </div>
         </Panel>

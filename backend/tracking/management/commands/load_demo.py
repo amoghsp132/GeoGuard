@@ -12,6 +12,26 @@ from tracking.models import Vehicle
 from tracking.views import seed_demo_data
 
 
+def add_missing_demo_parts():
+    """On a database that already has data, add demo parts introduced later
+    (project team, Gandhinagar layout) without changing anything that exists."""
+    from tracking.access import ensure_builtins
+    from tracking.access_demo import GANDHINAGAR_NAME, TEAM, _seed_people, seed_gandhinagar
+    from tracking.models import AccessRole, RestrictedZone
+
+    ensure_builtins()
+    roles = {r.code: r for r in AccessRole.objects.all()}
+    added = []
+    team = [row for row in TEAM if not Vehicle.objects.filter(vehicle_number=row[0]).exists()]
+    if team:
+        _seed_people(team, roles)
+        added.append(f'{len(team)} team record(s)')
+    if not RestrictedZone.objects.filter(name=GANDHINAGAR_NAME).exists():
+        seed_gandhinagar(roles)
+        added.append('Gandhinagar residential layout')
+    return added
+
+
 class Command(BaseCommand):
     help = 'Load the college demo (zones, people, vehicles, access rules, demo accounts).'
 
@@ -20,7 +40,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         if options['if_empty'] and Vehicle.objects.filter(subject_type='PERSON').exists():
-            self.stdout.write('Demo already loaded.')
+            added = add_missing_demo_parts()
+            self.stdout.write('Demo already loaded.' + (f' Added: {", ".join(added)}.' if added else ''))
             return
         passwords = {k: os.environ.get(f'GEOGUARD_DEMO_{k.upper()}_PASSWORD', '') for k in ('admin', 'security', 'driver')}
         missing = [k for k, v in passwords.items() if not v]

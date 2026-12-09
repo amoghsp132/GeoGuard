@@ -1,7 +1,6 @@
 # Hosting GeoGuard online
 
-Two ways to give someone a link. Both give HTTPS, so phone GPS and push
-notifications work.
+Two ways to give someone a link. Both give HTTPS, so phone GPS works.
 
 ## A. Permanent link on Render (free) — for the guide / panel
 
@@ -57,12 +56,6 @@ On the laptop the database file `backend/db.sqlite3` already persists. To also
 keep copies elsewhere, set `GEOGUARD_BACKUP_DIR` to a folder (e.g. your
 OneDrive folder) and run `python manage.py db_backup --watch` next to the server.
 
-Optional, so phones subscribed to push alerts keep working after a restart:
-on your laptop run `python manage.py generate_vapid_keys` in `backend`, then
-copy `public_key` and `private_key` from `backend/vapid_keys.json` into the
-Render variables `GEOGUARD_VAPID_PUBLIC_KEY` and `GEOGUARD_VAPID_PRIVATE_KEY`.
-Never commit that file.
-
 Alternative to the GitHub backup: set `DATABASE_URL` to a hosted Postgres
 database (e.g. Neon free plan); then the backup is not needed.
 
@@ -71,8 +64,6 @@ Free-plan behaviour:
   that takes about a minute. Open the link a minute before you show it.
 - Without the GitHub backup (or `DATABASE_URL`) the disk is wiped: the
   college demo is reloaded on every start and earlier changes disappear.
-- Beacon agent and Wi-Fi/BLE beacons need the laptop near the zone; they are
-  not part of the hosted demo.
 
 ## B. Temporary link from your laptop (Cloudflare quick tunnel)
 

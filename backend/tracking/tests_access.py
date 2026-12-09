@@ -19,8 +19,7 @@ SUNDAY = timezone.make_aware(dt.datetime(2026, 12, 13, 11, 0))
 def walk(client, route):
     statuses = []
     with patch('tracking.services.get_channel_layer'), \
-            patch('tracking.services.async_to_sync', side_effect=lambda f: (lambda *a, **k: None)), \
-            patch('tracking.alerts.service.auto_broadcast_for_violation', return_value=None):
+            patch('tracking.services.async_to_sync', side_effect=lambda f: (lambda *a, **k: None)):
         for w in route['waypoints']:
             r = client.post('/api/vehicles/location/', {
                 'vehicle_number': route['vehicle_number'], 'latitude': w['lat'], 'longitude': w['lng'],
@@ -179,7 +178,7 @@ class CollegeDemoTests(SeededTestCase):
         self.assertFalse(RestrictedZone.objects.filter(name='Dharwad Cantonment Security Zone').exists())
         self.assertFalse(Vehicle.objects.filter(vehicle_number='KA-25-EA-1024').exists())
         self.assertEqual(RestrictedZone.objects.count(), result['zones'])
-        self.assertEqual(Vehicle.objects.filter(subject_type='PERSON').count(), 10)
+        self.assertEqual(Vehicle.objects.filter(subject_type='PERSON').count(), 21)
         self.assertIsNone(Vehicle.objects.get(vehicle_number='KA-25-MB-4412').access_role)
 
 
@@ -263,10 +262,83 @@ class IncidentDedupTests(SeededTestCase):
     def test_acknowledged_incident_is_not_duplicated_while_still_inside(self):
         inside = {'vehicle_number': 'KA-25-MB-4412', 'latitude': 15.4290, 'longitude': 75.0142, 'speed': 5, 'heading': 0}
         with patch('tracking.services.get_channel_layer'), \
-                patch('tracking.services.async_to_sync', side_effect=lambda f: (lambda *a, **k: None)), \
-                patch('tracking.alerts.service.auto_broadcast_for_violation', return_value=None):
+                patch('tracking.services.async_to_sync', side_effect=lambda f: (lambda *a, **k: None)):
             self.security.post('/api/vehicles/location/', inside, format='json')
             incident = ViolationLog.objects.get(vehicle__vehicle_number='KA-25-MB-4412')
             self.security.patch(f'/api/violations/{incident.id}/', {'status': 'ACKNOWLEDGED'}, format='json')
             self.security.post('/api/vehicles/location/', inside, format='json')
         self.assertEqual(ViolationLog.objects.filter(vehicle__vehicle_number='KA-25-MB-4412').count(), 1)
+
+
+class DemoDataTests(SeededTestCase):
+    def test_project_team_and_guide_are_listed(self):
+        names = set(Vehicle.objects.values_list('driver_name', flat=True))
+        for name in ('Amogh S Patil', 'Neha B Hunshikatti', 'Aryan Shetty', 'Dharesh Dodmani', 'Dr. S. B. Kulkarni'):
+            self.assertIn(name, names)
+        amogh = Vehicle.objects.get(vehicle_number='STU-2SD23CS011')
+        self.assertEqual(amogh.access_role.code, 'student')
+        self.assertEqual(amogh.subject_type, 'PERSON')
+
+    def test_gandhinagar_layout_and_restricted_areas(self):
+        layout = RestrictedZone.objects.get(name='Gandhinagar Residential Layout')
+        self.assertEqual(layout.zone_type, 'RESIDENTIAL_LAYOUT')
+        self.assertEqual(RestrictedZone.objects.filter(name__startswith='Gandhinagar - ').count(), 5)
+        tank = RestrictedZone.objects.get(name='Gandhinagar - Water Tank & Pump House')
+        self.assertTrue(is_inside(layout, tank))
+        # Residential roles appear next to the campus ones.
+        codes = {r['code'] for r in self.admin.get('/api/access/matrix/').json()['roles']}
+        self.assertTrue({'resident', 'domestic-staff', 'maintenance', 'student'} <= codes)
+
+    def test_residential_rules(self):
+        layout = RestrictedZone.objects.get(name='Gandhinagar Residential Layout')
+        tank = RestrictedZone.objects.get(name='Gandhinagar - Water Tank & Pump House')
+        resident = AccessRole.objects.get(code='resident')
+        maintenance = AccessRole.objects.get(code='maintenance')
+        student = AccessRole.objects.get(code='student')
+        from types import SimpleNamespace
+
+        def ok(role, zone, when):
+            return decide(SimpleNamespace(access_role=role), zone, load_rules_for_role(role), when).allowed
+        self.assertTrue(ok(resident, layout, NIGHT_TIME))
+        self.assertFalse(ok(resident, tank, REVIEW_TIME))
+        self.assertTrue(ok(maintenance, tank, REVIEW_TIME))
+        self.assertFalse(ok(maintenance, tank, SUNDAY))
+        self.assertFalse(ok(student, layout, REVIEW_TIME))
+
+    def test_route7_visitor_warned_then_breach_at_pump_house(self):
+        routes = {r['id']: r for r in self.security.get('/api/simulation/routes/').json()}
+        with patch('tracking.services.access_now', return_value=REVIEW_TIME):
+            results = walk(self.security, routes['visitor_gandhinagar_pump_house'])
+        statuses = [r['status'] for r in results]
+        first = statuses.index('VIOLATION_INSIDE')
+        self.assertIn('APPROACHING_WARNING', statuses[:first])
+        self.assertNotIn('VIOLATION_INSIDE', statuses[:first])
+        self.assertTrue(all(s == 'NORMAL' for s in statuses[:3]), statuses)
+        self.assertEqual(results[first]['zone_name'], 'Gandhinagar - Water Tank & Pump House')
+        self.assertEqual(ViolationLog.objects.filter(vehicle__vehicle_number='VIS-0612').count(), 1)
+
+
+def is_inside(outer, inner):
+    from shapely.geometry import Polygon
+    return Polygon([(p[1], p[0]) for p in outer.coordinates]).contains(
+        Polygon([(p[1], p[0]) for p in inner.coordinates]))
+
+
+class LoadDemoUpgradeTests(SeededTestCase):
+    def test_existing_database_gets_new_demo_parts_without_changes(self):
+        from io import StringIO
+        from django.core.management import call_command
+        RestrictedZone.objects.filter(name__startswith='Gandhinagar').delete()
+        Vehicle.objects.filter(vehicle_number__startswith='STU-2SD23').delete()
+        exam = RestrictedZone.objects.get(name='Examination Cell')
+        exam.warning_threshold_meters = 77
+        exam.save()
+        out = StringIO()
+        call_command('load_demo', '--if-empty', stdout=out)
+        self.assertIn('Gandhinagar', out.getvalue())
+        self.assertTrue(RestrictedZone.objects.filter(name='Gandhinagar Residential Layout').exists())
+        self.assertTrue(Vehicle.objects.filter(vehicle_number='STU-2SD23CS011').exists())
+        self.assertEqual(RestrictedZone.objects.get(name='Examination Cell').warning_threshold_meters, 77)
+        out = StringIO()
+        call_command('load_demo', '--if-empty', stdout=out)
+        self.assertEqual(out.getvalue().strip(), 'Demo already loaded.')

@@ -6,7 +6,6 @@ import {
   Map as MapIcon,
   MapPin,
   Navigation,
-  Radio,
   Settings,
   Users,
 } from 'lucide-react';
@@ -31,7 +30,6 @@ export const NAV_SECTIONS = [
   {
     title: 'Communication',
     items: [
-      { id: 'alerts', label: 'Bystander alerts', icon: Radio, staff: true },
     ],
   },
   {

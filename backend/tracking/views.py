@@ -362,7 +362,6 @@ class RegisterAPIView(APIView):
         role = str(request.data.get('role') or 'DRIVER').upper()
         phone = str(request.data.get('phone') or '').strip()
         vehicle_number = str(request.data.get('vehicle_number') or '').strip().upper()
-        sms_opt_in = bool(request.data.get('sms_alerts_opt_in', False))
         reg_latitude = request.data.get('latitude')
         reg_longitude = request.data.get('longitude')
         member_role = None
@@ -431,8 +430,6 @@ class RegisterAPIView(APIView):
                 role=stored_role,
                 phone=phone,
                 assigned_vehicle_number=vehicle_number if role == 'DRIVER' else '',
-                sms_alerts_opt_in=sms_opt_in,
-                sms_opt_in_changed_at=timezone.now() if sms_opt_in else None,
             )
             if latitude is not None and longitude is not None:
                 profile.last_known_latitude = latitude
@@ -568,10 +565,6 @@ class MeAPIView(APIView):
                 return error_response('A valid phone number containing 7 to 15 digits is required.')
             profile.phone = phone
             fields.append('phone')
-        if 'sms_alerts_opt_in' in request.data:
-            profile.sms_alerts_opt_in = bool(request.data.get('sms_alerts_opt_in'))
-            profile.sms_opt_in_changed_at = timezone.now()
-            fields += ['sms_alerts_opt_in', 'sms_opt_in_changed_at']
         if 'new_password' in request.data:
             current = str(request.data.get('current_password') or '')
             new_password = str(request.data.get('new_password') or '')
@@ -609,46 +602,6 @@ class UpdateLocationAPIView(APIView):
                          'latitude': latitude, 'longitude': longitude})
 
 
-class PushSubscriptionAPIView(APIView):
-    """Store a Web Push subscription for the signed-in user."""
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request):
-        subscription = request.data.get('subscription')
-        if not isinstance(subscription, dict) or not subscription.get('endpoint'):
-            return error_response('A Web Push subscription object is required.')
-        profile = ensure_profile(request.user)
-        profile.push_subscription = subscription
-        profile.save(update_fields=['push_subscription'])
-        return Response({'status': 'success', 'message': 'Push subscription saved'})
-
-
-class NotifyNearbyDriversAPIView(APIView):
-    """Warn people around one zone (web + push + SMS to opted-in users nearby)."""
-    permission_classes = [IsStaffRole]
-
-    def post(self, request):
-        from .alerts.service import BroadcastError, start_broadcast
-
-        try:
-            zone = RestrictedZone.objects.get(id=int(request.data.get('zone_id')))
-        except (TypeError, ValueError, RestrictedZone.DoesNotExist):
-            return error_response('Zone not found.', status.HTTP_404_NOT_FOUND)
-        try:
-            broadcast = start_broadcast(zone=zone, channels=['web', 'push', 'sms'], created_by=request.user,
-                                        sms_audience='NEARBY',
-                                        sms_radius_meters=int(max(zone.warning_threshold_meters * 3, 500)))
-        except BroadcastError as exc:
-            return error_response(str(exc))
-        sms = broadcast.results.get('sms', {})
-        return Response({
-            'status': 'success',
-            'message': f'Alert broadcast started for {zone.name}.',
-            'broadcast_id': broadcast.id,
-            'notified_count': sms.get('queued', 0),
-        })
-
-
 # ---------------------------------------------------------------------------
 # Administration
 # ---------------------------------------------------------------------------
@@ -674,7 +627,6 @@ def _admin_user_row(user):
         'role': profile.role if profile else 'DRIVER',
         'phone': profile.phone if profile else '',
         'assigned_vehicle_number': profile.assigned_vehicle_number if profile else '',
-        'sms_alerts_opt_in': profile.sms_alerts_opt_in if profile else False,
         **(member_info(profile) if profile else {}),
     }
 
@@ -883,7 +835,7 @@ class DashboardAnalyticsAPIView(APIView):
         from django.db.models import Count, F
         from django.db.models.functions import TruncHour
 
-        from .models import BystanderBroadcast, ProximityWarningLog, VehicleTelemetry
+        from .models import ProximityWarningLog, VehicleTelemetry
 
         now = timezone.now()
         # Hour buckets in local time (India is UTC+05:30, so UTC hours would not line up).
@@ -930,7 +882,6 @@ class DashboardAnalyticsAPIView(APIView):
                 'warnings_24h': ProximityWarningLog.objects.filter(timestamp__gte=now - timedelta(hours=24)).count(),
                 'breaches_24h': ViolationLog.objects.filter(timestamp__gte=now - timedelta(hours=24)).count(),
                 'pings_24h': VehicleTelemetry.objects.filter(timestamp__gte=now - timedelta(hours=24)).count(),
-                'broadcasts_24h': BystanderBroadcast.objects.filter(started_at__gte=now - timedelta(hours=24)).count(),
                 'mean_minutes_to_resolve': round(sum(durations) / len(durations) / 60, 1) if durations else None,
                 'tracked_vehicles': tracked_count,
                 'compliance_percent': round(100 * (tracked_count - inside) / tracked_count, 1) if tracked_count else 100.0,

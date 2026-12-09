@@ -14,7 +14,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     GEOGUARD_ENV=production \
     GEOGUARD_SQLITE_PATH=/data/db.sqlite3 \
-    GEOGUARD_VAPID_FILE=/data/vapid_keys.json \
     GEOGUARD_STATIC_ROOT=/app/staticfiles \
     GEOGUARD_FRONTEND_DIST=/app/frontend/dist
 WORKDIR /app/backend

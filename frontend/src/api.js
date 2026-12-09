@@ -1,10 +1,9 @@
-// Same origin everywhere: in development Vite proxies /api, /ws and /alert to
+// Same origin everywhere: in development Vite proxies /api and /ws to
 // Django (see vite.config.js); in production Django serves the built app.
 export const API_BASE = import.meta.env.VITE_API_BASE || `${window.location.origin}/api`;
 const websocketProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 export const WS_BASE = import.meta.env.VITE_WS_BASE || `${websocketProtocol}//${window.location.host}/ws`;
 export const SERVER_ORIGIN = API_BASE.replace(/\/api\/?$/, '');
-export const ALERT_PAGE_URL = `${SERVER_ORIGIN}/alert/`;
 
 // ── Session token ─────────────────────────────────────────────────────────────
 
@@ -144,7 +143,6 @@ export async function updateMe(changes) {
 export const fetchStats = () => apiFetch('/dashboard/stats/');
 export const fetchDashboardAnalytics = () => apiFetch('/dashboard/analytics/');
 export const fetchZones = () => apiFetch('/zones/');
-export const fetchPublicZones = () => apiFetch('/public/zones/', { auth: false });
 export const createZone = (zoneData) => apiFetch('/zones/', { method: 'POST', body: zoneData });
 export const deleteZone = async (id) => {
   await apiFetch(`/zones/${id}/`, { method: 'DELETE' });
@@ -170,27 +168,6 @@ export const seedDemoData = () => apiFetch('/seed-demo-data/', { method: 'POST' 
 
 export const updateUserLocation = (latitude, longitude) =>
   apiFetch('/user/location/', { method: 'POST', body: { latitude, longitude } });
-
-export const subscribePushNotifications = (subscription) =>
-  apiFetch('/user/push-subscribe/', { method: 'POST', body: { subscription } });
-
-export const notifyNearbyDrivers = (zoneId) =>
-  apiFetch('/notify/nearby-drivers/', { method: 'POST', body: { zone_id: zoneId } });
-
-// ── Bystander alerts ─────────────────────────────────────────────────────────
-
-export const fetchAlertCapabilities = () => apiFetch('/alerts/capabilities/');
-export const fetchBroadcasts = () => apiFetch('/broadcasts/');
-export const fetchBroadcastDetail = (id) => apiFetch(`/broadcasts/${id}/`);
-export const startBroadcast = (payload) => apiFetch('/broadcasts/', { method: 'POST', body: payload });
-export const endBroadcast = (id) => apiFetch(`/broadcasts/${id}/end/`, { method: 'POST' });
-export const fetchPublicActiveBroadcasts = () => apiFetch('/public/broadcasts/active/', { auth: false });
-
-export const fetchBeaconNodes = () => apiFetch('/beacon-nodes/');
-export const createBeaconNode = (payload) => apiFetch('/beacon-nodes/', { method: 'POST', body: payload });
-export const updateBeaconNode = (id, payload) => apiFetch(`/beacon-nodes/${id}/`, { method: 'PATCH', body: payload });
-export const deleteBeaconNode = (id) => apiFetch(`/beacon-nodes/${id}/`, { method: 'DELETE' });
-export const rotateBeaconNodeKey = (id) => apiFetch(`/beacon-nodes/${id}/rotate-key/`, { method: 'POST' });
 
 // ── WebSockets ───────────────────────────────────────────────────────────────
 
@@ -232,10 +209,6 @@ export function createDriverWebSocket(vehicleNumber, onMessage, onOpen, onError,
   const token = encodeURIComponent(getToken());
   const safeNum = encodeURIComponent(vehicleNumber);
   return openSocket(`${WS_BASE}/driver/${safeNum}/?token=${token}`, onMessage, onOpen, onError, onClose);
-}
-
-export function createPublicAlertWebSocket(onMessage, onOpen, onError, onClose) {
-  return openSocket(`${WS_BASE}/public/`, onMessage, onOpen, onError, onClose);
 }
 
 // ── Audio ────────────────────────────────────────────────────────────────────

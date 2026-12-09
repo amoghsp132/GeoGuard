@@ -8,7 +8,7 @@ import {
 import { loginUser } from '../api';
 import BrandMark from './BrandMark';
 
-export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, onAuthSuccess }) {
+export default function LoginPage({ notice = '', onGoToSignup, onAuthSuccess }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -34,13 +34,7 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
      <div className="flex flex-col">
       {/* Top Nav */}
       <div className="max-w-xl mx-auto w-full flex items-center justify-between px-4 sm:px-6 pt-5 pb-3">
-        <button
-          onClick={onGoToLanding}
-          className="flex items-center space-x-2 text-xs font-semibold text-neutral-400 hover:text-white transition py-2"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to GeoGuard</span>
-        </button>
+        <span />
         <span className="flex items-center gap-2 text-base font-semibold tracking-tight text-white"><BrandMark className="h-7 w-7" />GeoGuard</span>
       </div>
 
@@ -162,7 +156,7 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
                 ['Who may go where, and when', 'Roles, zones and time windows in one access matrix.'],
                 ['People and vehicles', 'Students, staff, residents, visitors and vehicles tracked by GPS.'],
                 ['Breaches in under a second', 'Warning on approach, live incident, audit trail.'],
-                ['Warn everyone nearby', 'Alert page, push notifications, Wi-Fi and BLE beacons.'],
+                ['Residential layouts too', 'Gandhinagar layout: pump house, transformer yard, clubhouse and more.'],
               ].map(([title, text]) => (
                 <li key={title} className="flex gap-3">
                   <span className="mt-1.5 h-2 w-2 shrink-0 rounded-[1px]" style={{ background: '#4d8ef0' }} />

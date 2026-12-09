@@ -33,10 +33,6 @@ services:
         value: "60"
       - key: DATABASE_URL
         sync: false
-      - key: GEOGUARD_VAPID_PUBLIC_KEY
-        sync: false
-      - key: GEOGUARD_VAPID_PRIVATE_KEY
-        sync: false
       - key: GEOGUARD_LOAD_DEMO
         value: "1"
       - key: GEOGUARD_DEMO_ADMIN_PASSWORD
@@ -45,7 +41,3 @@ services:
         sync: false
       - key: GEOGUARD_DEMO_DRIVER_PASSWORD
         sync: false
-      - key: GEOGUARD_AUTO_BROADCAST_CHANNELS
-        value: web,push
-      - key: GEOGUARD_SMS_PROVIDER
-        value: console

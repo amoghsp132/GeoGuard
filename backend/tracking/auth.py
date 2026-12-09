@@ -83,7 +83,6 @@ def serialize_user(user):
         'role': profile.role,
         'phone': profile.phone,
         'assigned_vehicle_number': profile.assigned_vehicle_number,
-        'sms_alerts_opt_in': profile.sms_alerts_opt_in,
         'is_active': user.is_active,
         **member_info(profile),
     }

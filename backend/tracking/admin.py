@@ -2,12 +2,8 @@ from django.contrib import admin
 
 from .models import (
     AuthToken,
-    BeaconNode,
-    BystanderBroadcast,
     ProximityWarningLog,
-    PublicPushSubscription,
     RestrictedZone,
-    SmsDelivery,
     UserLockoutTracker,
     UserLoginAudit,
     UserProfile,
@@ -52,8 +48,8 @@ class VehicleTelemetryAdmin(admin.ModelAdmin):
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ('user', 'role', 'phone', 'sms_alerts_opt_in', 'assigned_vehicle_number')
-    list_filter = ('role', 'sms_alerts_opt_in')
+    list_display = ('user', 'role', 'phone', 'assigned_vehicle_number')
+    list_filter = ('role',)
     search_fields = ('user__username', 'phone')
 
 
@@ -73,28 +69,3 @@ class UserLockoutTrackerAdmin(admin.ModelAdmin):
 class AuthTokenAdmin(admin.ModelAdmin):
     list_display = ('user', 'created_at', 'expires_at', 'last_used_at', 'ip_address')
     readonly_fields = ('key_hash',)
-
-
-@admin.register(BystanderBroadcast)
-class BystanderBroadcastAdmin(admin.ModelAdmin):
-    list_display = ('id', 'title', 'zone_name', 'level', 'status', 'trigger', 'started_at', 'expires_at')
-    list_filter = ('status', 'level', 'trigger')
-    search_fields = ('title', 'message', 'zone_name')
-
-
-@admin.register(SmsDelivery)
-class SmsDeliveryAdmin(admin.ModelAdmin):
-    list_display = ('broadcast', 'phone', 'status', 'provider', 'sent_at', 'error')
-    list_filter = ('status', 'provider')
-
-
-@admin.register(BeaconNode)
-class BeaconNodeAdmin(admin.ModelAdmin):
-    list_display = ('name', 'is_enabled', 'wifi_enabled', 'ble_enabled', 'last_seen_at', 'hostname')
-    readonly_fields = ('key_prefix', 'key_hash', 'last_seen_at', 'capabilities', 'radio_state')
-
-
-@admin.register(PublicPushSubscription)
-class PublicPushSubscriptionAdmin(admin.ModelAdmin):
-    list_display = ('id', 'zone', 'is_active', 'failure_count', 'created_at', 'last_success_at')
-    list_filter = ('is_active',)

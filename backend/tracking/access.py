@@ -51,6 +51,9 @@ BUILTIN_AREA_TYPES = [
     ('GYM', 'Gymnasium', 'RESIDENTIAL'),
     ('ROOFTOP', 'Terrace / rooftop', 'RESIDENTIAL'),
     ('UTILITY_ROOM', 'Electrical / utility room', 'RESIDENTIAL'),
+    ('RESIDENTIAL_LAYOUT', 'Residential layout boundary', 'RESIDENTIAL'),
+    ('WATER_TANK', 'Water tank / pump house', 'RESIDENTIAL'),
+    ('PARK', 'Park / playground', 'RESIDENTIAL'),
 ]
 
 

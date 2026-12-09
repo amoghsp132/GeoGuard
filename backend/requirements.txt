@@ -13,8 +13,5 @@ whitenoise>=6.9,<7
 # PostgreSQL driver (used when DATABASE_URL is set, e.g. Neon free Postgres)
 psycopg[binary]>=3.2,<4
 
-# Web Push alerts to subscribed phones (bystander page)
-pywebpush>=2.0,<3
-
 # Optional:
 #   channels-redis   - only when running more than one Daphne process (GEOGUARD_REDIS_URL)

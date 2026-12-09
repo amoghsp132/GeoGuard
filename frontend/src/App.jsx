@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import LandingPage from './components/LandingPage';
 import SignupPage from './components/SignupPage';
 import LoginPage from './components/LoginPage';
 import Header from './components/Header';
@@ -8,7 +7,6 @@ import DriverHUD from './components/DriverHUD';
 import ZoneStudio from './components/ZoneStudio';
 import AuditTrail from './components/AuditTrail';
 import AdminPanel from './components/AdminPanel';
-import BroadcastConsole from './components/BroadcastConsole';
 import Sidebar from './components/Sidebar';
 import AccessControl from './components/AccessControl';
 import Registry from './components/Registry';
@@ -80,7 +78,7 @@ function keepSocketOpen(open, { onUp, onDown, onAuthFailure }) {
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState(() => getStoredUser());
-  // Navigation View: 'landing' | 'signup' | 'login' | 'dashboard'
+  // Navigation View: 'signup' | 'login' | 'dashboard'
   const [currentView, setCurrentView] = useState(() => {
     if (getStoredUser()) return 'dashboard';
     return 'login';
@@ -100,7 +98,6 @@ export default function App() {
   const [wsConnected, setWsConnected] = useState(false);
   const [latestAlert, setLatestAlert] = useState(null);
   const [driverAlert, setDriverAlert] = useState(null);
-  const [broadcastEvent, setBroadcastEvent] = useState(null);
   const [focusTarget, setFocusTarget] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [siteName, setSiteName] = useState('');
@@ -186,8 +183,6 @@ export default function App() {
     const handleMessage = (msg) => {
       if (msg.type === 'CONNECTION_ESTABLISHED') {
         setWsConnected(true);
-      } else if (msg.type === 'BROADCAST_UPDATE') {
-        setBroadcastEvent({ ...msg.data, receivedAt: Date.now() });
       } else if (msg.type === 'VEHICLE_UPDATE') {
         const update = msg.data;
         setVehicles(prev => {
@@ -293,22 +288,12 @@ export default function App() {
     };
   }, [currentView, isStaff, presetRoutes, wsConnected]);
 
-  // 1. Landing Page View
-  if (currentView === 'landing') {
-    return (
-      <LandingPage
-        onGoToSignup={() => setCurrentView('signup')}
-        onGoToLogin={() => setCurrentView('login')}
-      />
-    );
-  }
-
   // 2. Signup Page View
   if (currentView === 'signup') {
     return (
       <SignupPage
         onGoToLogin={() => setCurrentView('login')}
-        onGoToLanding={() => setCurrentView('landing')}
+        onGoToLanding={() => setCurrentView('login')}
         onAuthSuccess={handleAuthSuccess}
       />
     );
@@ -320,7 +305,6 @@ export default function App() {
       <LoginPage
         notice={authNotice}
         onGoToSignup={() => setCurrentView('signup')}
-        onGoToLanding={() => { setAuthNotice(''); setCurrentView('landing'); }}
         onAuthSuccess={handleAuthSuccess}
       />
     );
@@ -365,7 +349,6 @@ export default function App() {
             setSoundEnabled={setSoundEnabled}
             onRefresh={loadAllData}
             focusTarget={focusTarget}
-            broadcastEvent={broadcastEvent}
           />
         ) : (
           <main className="w-full flex-1 p-4 sm:p-6">
@@ -399,10 +382,6 @@ export default function App() {
               <Registry vehicles={vehicles} currentUser={currentUser} onChanged={loadAllData} />
             )}
 
-            {visibleTab === 'alerts' && isStaff && (
-              <BroadcastConsole currentUser={currentUser} zones={zones} broadcastEvent={broadcastEvent} />
-            )}
-
             {visibleTab === 'audit' && isStaff && (
               <AuditTrail violations={violations} onRefresh={loadAllData} />
             )}
@@ -417,9 +396,6 @@ export default function App() {
           <footer className="border-t border-neutral-800 bg-neutral-950 px-6 py-2.5 text-[11px] text-neutral-500">
             <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
               <p>GeoGuard · Role-based geofence access control · {siteName || 'SDMCET Dharwad'}</p>
-              <button type="button" onClick={() => setCurrentView('landing')} className="underline underline-offset-2 hover:text-white">
-                Public information page
-              </button>
             </div>
           </footer>
         )}

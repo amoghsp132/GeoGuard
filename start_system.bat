@@ -1,17 +1,14 @@
 @echo off
 setlocal
 rem GeoGuard one-click launcher (development / demo).
-rem   start_system.bat            backend + dashboard + local beacon agent
-rem   start_system.bat lan        same, and phones on this network/hotspot can open the alert page
-rem   start_system.bat noagent    do not start the Wi-Fi/BLE beacon agent
+rem   start_system.bat            backend + dashboard
+rem   start_system.bat lan        same, and phones on this network/hotspot can open the dashboard
 set "ROOT=%~dp0"
 pushd "%ROOT%" || exit /b 1
 
 set "MODE="
-set "AGENT=1"
 for %%A in (%*) do (
   if /I "%%~A"=="lan" set "MODE=lan"
-  if /I "%%~A"=="noagent" set "AGENT=0"
 )
 
 if not exist "%ROOT%venv\Scripts\python.exe" (
@@ -25,15 +22,15 @@ if not exist "%ROOT%frontend\node_modules" (
   exit /b 1
 )
 
-"%ROOT%venv\Scripts\python.exe" -c "import whitenoise, pywebpush" >nul 2>nul
+"%ROOT%venv\Scripts\python.exe" -c "import whitenoise" >nul 2>nul
 if errorlevel 1 (
   echo Installing new backend requirements...
   "%ROOT%venv\Scripts\python.exe" -m pip install -r "%ROOT%backend\requirements.txt"
-  if errorlevel 1 echo WARNING: Could not install all requirements. GeoGuard will run without push notifications.
+  if errorlevel 1 echo WARNING: Could not install all requirements.
 )
 
 echo ==============================================================================
-echo GeoGuard - restricted-area monitoring and bystander alerts
+echo GeoGuard - role-based geofence access control
 echo ==============================================================================
 
 echo Checking application services...
@@ -70,14 +67,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if "%AGENT%"=="1" (
-  echo Preparing the local Wi-Fi/BLE beacon agent...
-  pushd "%ROOT%backend"
-  "%ROOT%venv\Scripts\python.exe" manage.py create_beacon_node --name "This computer" --server-url http://127.0.0.1:8000 --write-config "%ROOT%beacon_agent\agent_config.json" --ensure
-  popd
-  start "GeoGuard Beacon Agent" cmd /k ""%ROOT%beacon_agent\run_agent.bat""
-)
-
 echo Waiting for the frontend...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$deadline = (Get-Date).AddSeconds(90); do { try { $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5173/' -TimeoutSec 3; if ($response.StatusCode -eq 200) { exit 0 } } catch { Start-Sleep -Seconds 2 } } while ((Get-Date) -lt $deadline); exit 1"
 if errorlevel 1 (
@@ -88,7 +77,6 @@ if errorlevel 1 (
 
 echo Opening GeoGuard. Log in with an Admin or Security account from cred.txt;
 echo the campus-boundary simulation starts automatically after login.
-echo Bystander alert page: http://localhost:8000/alert/
 start "" "http://localhost:5173/?demo=1"
 echo Press any key to close this launcher. The server windows keep running.
 pause > nul

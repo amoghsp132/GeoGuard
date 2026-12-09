@@ -226,7 +226,6 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
                 violated_zone = zone
 
     channel_layer = get_channel_layer()
-    new_violation = None
     result_data = {
         'vehicle_id': vehicle.id,
         'vehicle_number': vehicle.vehicle_number,
@@ -265,7 +264,7 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         decision = decisions[violated_zone.id]
         subject_label = 'Person' if is_person else 'Vehicle'
         if not recent_violation:
-            new_violation = violation_record = ViolationLog.objects.create(
+            violation_record = ViolationLog.objects.create(
                 vehicle=vehicle,
                 zone=violated_zone,
                 latitude=latitude,
@@ -435,15 +434,5 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
                 "payload": result_data
             }
         )
-
-    # 3. Warn bystanders around the zone (web/push by default; see settings).
-    if new_violation is not None:
-        try:
-            from .alerts.service import auto_broadcast_for_violation
-            broadcast = auto_broadcast_for_violation(new_violation)
-            if broadcast is not None:
-                result_data['bystander_broadcast_id'] = broadcast.id
-        except Exception:
-            logger.exception("Automatic bystander broadcast failed")
 
     return result_data

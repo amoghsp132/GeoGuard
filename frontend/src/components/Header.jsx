@@ -23,7 +23,6 @@ const TABS = [
   { id: 'zones', label: 'Zones', icon: MapPin, staff: true },
   { id: 'access', label: 'Access control', icon: KeyRound, staff: true },
   { id: 'registry', label: 'People & vehicles', icon: Users, staff: true },
-  { id: 'alerts', label: 'Bystander alerts', icon: Radio, staff: true },
   { id: 'driver', label: 'Field tracker', icon: Navigation },
   { id: 'admin', label: 'Users & audit', icon: Settings, admin: true },
 ];

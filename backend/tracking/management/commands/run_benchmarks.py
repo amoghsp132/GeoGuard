@@ -15,7 +15,7 @@ Measured:
   3. Server-side processing latency per GPS ping (p50/p95/p99) and throughput.
   4. Ping-to-alert latency: GPS ping processed until the security dashboard
      message is ready in the channel layer.
-  5. Bystander broadcast fan-out time to N live listeners.
+  5. Fan-out of one breach to N open security dashboards.
   6. Warning lead time: how far before the boundary the driver is warned.
 """
 
@@ -92,7 +92,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--pings', type=int, default=1000, help='GPS pings for the latency test')
         parser.add_argument('--points', type=int, default=20000, help='Random points per zone for accuracy')
-        parser.add_argument('--listeners', type=int, default=500, help='Live listeners for the fan-out test')
+        parser.add_argument('--listeners', type=int, default=500, help='Open security dashboards for the fan-out test')
         parser.add_argument('--osrm', action='store_true', help='Use the configured OSRM server (network latency included)')
         parser.add_argument('--output', default=str(Path(settings.BASE_DIR).parent / 'benchmark_results'))
         parser.add_argument('--seed', type=int, default=42)
@@ -107,8 +107,7 @@ class Command(BaseCommand):
         connection.creation.create_test_db(verbosity=0, autoclobber=True, serialize=False)
         try:
             with override_settings(
-                GEOGUARD={**settings.GEOGUARD, 'ENABLE_DEMO_SEED': True,
-                          'ALERTS': {**settings.GEOGUARD['ALERTS'], 'AUTO_ON_VIOLATION_CHANNELS': ['web']}},
+                GEOGUARD={**settings.GEOGUARD, 'ENABLE_DEMO_SEED': True},
                 CHANNEL_LAYERS={'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer',
                                             'CONFIG': {'capacity': 100000}}},
             ):
@@ -138,7 +137,6 @@ class Command(BaseCommand):
 
     def _run(self, opts):
         from tracking import services
-        from tracking.alerts.service import PUBLIC_GROUP, start_broadcast
         from tracking.models import RestrictedZone, ViolationLog
 
         client = Client(REMOTE_ADDR='127.0.0.1')
@@ -306,23 +304,23 @@ class Command(BaseCommand):
         async_to_sync(layer.group_discard)('security_room', channel)
         results['ping_to_alert_latency'] = {**summary(e2e), 'note': 'server side; network transit not included'}
 
-        # 5. Broadcast fan-out ----------------------------------------------------
-        self.stdout.write(f"5/6 Bystander broadcast fan-out to {opts['listeners']} listeners...")
+        # 5. Dashboard fan-out ---------------------------------------------------
+        self.stdout.write(f"5/6 Breach fan-out to {opts['listeners']} open security dashboards...")
         fan_rows = []
-        for n in sorted({10, 100, opts['listeners']}):
+        for k, n in enumerate(sorted({10, 100, opts['listeners']})):
             channels = [async_to_sync(layer.new_channel)() for _ in range(n)]
             for ch in channels:
-                async_to_sync(layer.group_add)(PUBLIC_GROUP, ch)
+                async_to_sync(layer.group_add)('security_room', ch)
             t0 = time.perf_counter()
-            start_broadcast(zone=campus, channels=['web'], duration_minutes=5)
+            services.process_vehicle_location(f'FAN-{k:03d}', c_lat, c_lng, 30, 90)
             for ch in channels:
                 async_to_sync(layer.receive)(ch)
             total_ms = (time.perf_counter() - t0) * 1000
             for ch in channels:
-                async_to_sync(layer.group_discard)(PUBLIC_GROUP, ch)
+                async_to_sync(layer.group_discard)('security_room', ch)
             fan_rows.append({'listeners': n, 'all_delivered_ms': round(total_ms, 2),
                              'per_listener_ms': round(total_ms / n, 4)})
-        results['broadcast_fanout'] = fan_rows
+        results['dashboard_fanout'] = fan_rows
 
         # 6. Static facts ---------------------------------------------------------
         self.stdout.write('6/6 Collecting configuration facts...')
@@ -383,8 +381,8 @@ class Command(BaseCommand):
                   '| Samples | Mean (ms) | p50 | p95 | p99 | Max |', '|---|---|---|---|---|---|',
                   f"| {e['n']} | {e['mean_ms']} | {e['p50_ms']} | {e['p95_ms']} | {e['p99_ms']} | {e['max_ms']} |",
                   '', f"_{e['note']}._"]
-        lines += ['', '## 6. Bystander broadcast fan-out (in-process)', '',
-                  '| Live listeners | All delivered (ms) | Per listener (ms) |', '|---|---|---|']
-        lines += [f"| {x['listeners']} | {x['all_delivered_ms']} | {x['per_listener_ms']} |" for x in r['broadcast_fanout']]
+        lines += ['', '## 6. Breach fan-out to open security dashboards (in-process)', '',
+                  '| Open dashboards | All delivered (ms) | Per dashboard (ms) |', '|---|---|---|']
+        lines += [f"| {x['listeners']} | {x['all_delivered_ms']} | {x['per_listener_ms']} |" for x in r['dashboard_fanout']]
         lines.append('')
         return '\n'.join(lines)

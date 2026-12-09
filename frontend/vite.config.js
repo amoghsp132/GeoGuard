@@ -16,7 +16,6 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': { target: backend, changeOrigin: false },
-      '/alert': { target: backend, changeOrigin: false },
       '/django-admin': { target: backend, changeOrigin: false },
       '/static': { target: backend, changeOrigin: false },
       '/ws': { target: backend.replace(/^http/, 'ws'), ws: true, changeOrigin: false },

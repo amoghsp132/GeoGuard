@@ -14,7 +14,7 @@ from channels.security.websocket import AllowedHostsOriginValidator  # noqa: E40
 from django.conf import settings  # noqa: E402
 
 import tracking.routing  # noqa: E402
-from tracking.alerts.maintenance import start_background_maintenance  # noqa: E402
+from tracking.maintenance import start_background_maintenance  # noqa: E402
 
 websocket_app = URLRouter(tracking.routing.websocket_urlpatterns)
 if not settings.DEBUG:
@@ -26,5 +26,5 @@ application = ProtocolTypeRouter({
     "websocket": websocket_app,
 })
 
-# Expires timed broadcasts and notifies listeners even when nobody polls.
+# Data retention runs in the background every few hours.
 start_background_maintenance()

@@ -1,5 +1,11 @@
-"""Campus demo for role-based access: sub-zones inside the SDMCET boundary,
-people with roles, and the access rules between them."""
+"""Demo data for role-based access.
+
+* SDMCET campus, Dharwad: sub-zones inside the campus boundary, students, staff,
+  visitors and vehicles, and the GeoGuard project team.
+* Gandhinagar residential layout, Dharwad: layout boundary with restricted areas
+  (pump house, transformer yard, clubhouse, park, society office), residents,
+  domestic staff, maintenance crew and a visitor.
+"""
 import datetime as dt
 
 from .access import ensure_builtins
@@ -50,6 +56,46 @@ VEHICLES = [
     ('KA-25-C-7781', 'Campus Canteen Supplies', 'contractor', 'TRUCK', 'Delivery vendor', (15.4280, 75.0146)),
     ('KA-25-X-7762', 'Campus Patrol', 'security', 'SECURITY_PATROL', 'Campus security', (15.4295, 75.0142)),
     ('KA-25-MB-4412', 'Unregistered truck', None, 'TRUCK', 'Not registered with the college', (15.4360, 75.0100)),
+]
+
+# GeoGuard project team (shown in the People & Vehicles registry) and the guide.
+TEAM = [
+    ('STU-2SD23CS011', 'Amogh S Patil', 'student', 'CSE, 4th year - GeoGuard team lead', (15.4314, 75.0134)),
+    ('STU-2SD23CS062', 'Neha B Hunshikatti', 'student', 'CSE, 4th year - GeoGuard team', (15.4313, 75.0131)),
+    ('STU-2SD23CS019', 'Aryan Shetty', 'student', 'CSE, 4th year - GeoGuard team', (15.4316, 75.0130)),
+    ('STU-2SD23CS030', 'Dharesh Dodmani', 'student', 'CSE, 4th year - GeoGuard team', (15.4316, 75.0135)),
+    ('FAC-0101', 'Dr. S. B. Kulkarni', 'faculty', 'Dept. of CSE - project guide', (15.4291, 75.0147)),
+]
+
+# Gandhinagar residential layout, Dharwad (Yalakki Shettar Colony area, from OpenStreetMap).
+GANDHINAGAR_NAME = 'Gandhinagar Residential Layout'
+GANDHINAGAR_BOUNDARY = [
+    [15.43930, 75.01470], [15.43930, 75.01860], [15.43745, 75.01875], [15.43600, 75.01860],
+    [15.43600, 75.01480], [15.43700, 75.01460], [15.43930, 75.01470],
+]
+RESIDENTIAL_ZONES = [
+    ('Gandhinagar - Water Tank & Pump House', 'WATER_TANK', 'CRITICAL', '#0e7490', (15.4386, 75.0178), 30.0,
+     'Overhead tank and pump house. Maintenance crew (working hours) and security only.'),
+    ('Gandhinagar - Transformer Yard', 'UTILITY_ROOM', 'CRITICAL', '#be123c', (15.4366, 75.0154), 25.0,
+     'Electrical transformer. Maintenance crew (working hours) and security only.'),
+    ('Gandhinagar - Clubhouse & Gym', 'CLUBHOUSE', 'MEDIUM', '#9333ea', (15.4377, 75.0167), 20.0,
+     'Residents 06:00-22:00; maintenance crew during working hours.'),
+    ("Gandhinagar - Children's Park", 'PARK', 'LOW', '#65a30d', (15.4370, 75.0177), 15.0,
+     'Residents, their domestic staff and visitors 06:00-20:00.'),
+    ('Gandhinagar - Society Office', 'GENERAL', 'LOW', '#ca8a04', (15.4364, 75.0172), 15.0,
+     'Residents and visitors 10:00-18:00, Monday to Saturday.'),
+]
+RESIDENTS = [
+    ('RES-0101', 'Prakash Hiremath', 'resident', 'House 12, 2nd Cross', (15.4372, 75.0158)),
+    ('RES-0114', 'Lakshmi Desai', 'resident', 'House 27, 4th Cross', (15.4384, 75.0160)),
+    ('DOM-0021', 'Gangamma', 'domestic-staff', 'Works at House 12', (15.4373, 75.0160)),
+    ('MNT-0005', 'Shivu Electricals', 'maintenance', 'Society maintenance crew', (15.4368, 75.0165)),
+    ('VIS-0612', 'Kiran Rao', 'visitor', 'Guest of House 27', (15.4366, 75.0183)),
+    ('SEC-0019', 'Mallappa Kori', 'security', 'Gandhinagar layout watchman', (15.4362, 75.0150)),
+]
+RESIDENT_VEHICLES = [
+    ('KA-25-P-1188', 'Prakash Hiremath', 'resident', 'CAR', 'Resident vehicle, House 12', (15.4371, 75.0155)),
+    ('KA-25-D-5521', 'Water tanker - city supplies', 'contractor', 'TRUCK', 'Water supply contractor', (15.4363, 75.0185)),
 ]
 
 # Demo zones and records from the earlier city-wide demo; removed so only the college remains.
@@ -140,7 +186,67 @@ def seed_access_demo():
             'current_latitude': lat, 'current_longitude': lng, 'current_speed': 0.0, 'current_heading': 0.0,
             'current_status': 'NORMAL', 'nearest_zone': None, 'distance_to_nearest_zone': None,
             'eta_to_nearest_zone': None, 'is_active_tracking': True})
-    return {'zones': len(zones) + (1 if campus else 0), 'people': len(PEOPLE), 'vehicles': len(VEHICLES)}
+    _seed_people(TEAM, roles)
+    res_zones = seed_gandhinagar(roles)
+    return {'zones': len(zones) + (1 if campus else 0) + res_zones,
+            'people': len(PEOPLE) + len(TEAM) + len(RESIDENTS),
+            'vehicles': len(VEHICLES) + len(RESIDENT_VEHICLES)}
+
+
+def _seed_people(rows, roles):
+    for ident, name, code, unit, (lat, lng) in rows:
+        Vehicle.objects.update_or_create(vehicle_number=ident, defaults={
+            'driver_name': name, 'subject_type': 'PERSON', 'vehicle_type': 'CAR',
+            'access_role': roles[code], 'organisation_unit': unit,
+            'current_latitude': lat, 'current_longitude': lng, 'current_speed': 0.0,
+            'current_status': 'NORMAL', 'is_active_tracking': True})
+
+
+def seed_gandhinagar(roles):
+    """Residential layout with restricted areas, residents and their access rules."""
+    site = SiteSettings.load()
+    if site.site_type == 'CAMPUS':
+        site.site_type = 'MIXED'      # campus and residential role sets side by side
+        site.save()
+    layout, _ = RestrictedZone.objects.update_or_create(name=GANDHINAGAR_NAME, defaults={
+        'zone_type': 'RESIDENTIAL_LAYOUT', 'severity': 'MEDIUM', 'color': '#15803d', 'is_active': True,
+        'warning_threshold_meters': 80.0, 'coordinates': GANDHINAGAR_BOUNDARY,
+        'description': 'Gated residential layout in Gandhinagar, Dharwad. Residents and security at any '
+                       'time; domestic staff, maintenance crew, visitors and contractors in set hours.'})
+    z = {}
+    for name, area, severity, color, (lat, lng), warn, desc in RESIDENTIAL_ZONES:
+        z[name], _ = RestrictedZone.objects.update_or_create(name=name, defaults={
+            'zone_type': area, 'severity': severity, 'color': color, 'is_active': True,
+            'warning_threshold_meters': warn, 'description': desc, 'coordinates': _rect(lat, lng)})
+    tank, transformer, club, park, office = (z[n[0]] for n in RESIDENTIAL_ZONES)
+    mon_sat = '012345'
+    plan = [
+        (layout, 'resident', None, None, ''), (layout, 'security', None, None, ''),
+        (layout, 'domestic-staff', T(6, 0), T(20, 0), ''),
+        (layout, 'maintenance', T(8, 0), T(19, 0), mon_sat),
+        (layout, 'visitor', T(8, 0), T(21, 0), ''),
+        (layout, 'contractor', T(9, 0), T(18, 0), mon_sat),
+        (tank, 'maintenance', T(9, 0), T(18, 0), mon_sat), (tank, 'security', None, None, ''),
+        (transformer, 'maintenance', T(9, 0), T(18, 0), mon_sat), (transformer, 'security', None, None, ''),
+        (club, 'resident', T(6, 0), T(22, 0), ''), (club, 'maintenance', T(9, 0), T(18, 0), mon_sat),
+        (club, 'security', None, None, ''),
+        (park, 'resident', T(6, 0), T(20, 0), ''), (park, 'domestic-staff', T(6, 0), T(20, 0), ''),
+        (park, 'visitor', T(8, 0), T(20, 0), ''), (park, 'security', None, None, ''),
+        (office, 'resident', T(10, 0), T(18, 0), mon_sat), (office, 'visitor', T(10, 0), T(18, 0), mon_sat),
+        (office, 'maintenance', T(9, 0), T(18, 0), mon_sat), (office, 'security', None, None, ''),
+    ]
+    for zone, code, start, end, days in plan:
+        ZoneAccessRule.objects.update_or_create(zone=zone, role=roles[code], defaults={
+            'start_time': start, 'end_time': end, 'days': days})
+    _seed_people(RESIDENTS, roles)
+    for number, owner, code, vtype, unit, (lat, lng) in RESIDENT_VEHICLES:
+        Vehicle.objects.update_or_create(vehicle_number=number, defaults={
+            'driver_name': owner, 'subject_type': 'VEHICLE', 'vehicle_type': vtype,
+            'access_role': roles[code], 'organisation_unit': unit,
+            'current_latitude': lat, 'current_longitude': lng, 'current_speed': 0.0, 'current_heading': 0.0,
+            'current_status': 'NORMAL', 'nearest_zone': None, 'distance_to_nearest_zone': None,
+            'eta_to_nearest_zone': None, 'is_active_tracking': True})
+    return 1 + len(RESIDENTIAL_ZONES)
 
 
 # Vehicle approaches along real roads to the college gate on Someshwara Temple Road,
@@ -255,6 +361,15 @@ WALKING_ROUTES = [
         'description': 'Same student walks into the hostel block, where the Student role is allowed.',
         'vehicle_number': 'STU-1021', 'driver_name': 'Rahul Patil', 'subject_type': 'PERSON',
         'waypoints': [(15.4290, 75.0140), (15.4298, 75.0139), (15.4304, 75.0139), (15.4310, 75.0140)],
+    },
+    {
+        'id': 'visitor_gandhinagar_pump_house',
+        'name': 'Route 7: Visitor heads for the Gandhinagar pump house (role denied)',
+        'description': 'A guest inside the Gandhinagar residential layout (allowed 08:00-21:00) walks '
+                       'towards the water tank and pump house, which only maintenance and security may enter.',
+        'vehicle_number': 'VIS-0612', 'driver_name': 'Kiran Rao', 'subject_type': 'PERSON',
+        'waypoints': [(15.4366, 75.0183), (15.4370, 75.0184), (15.4374, 75.0184), (15.4378, 75.0184),
+                      (15.4381, 75.0183), (15.4383, 75.0182), (15.4385, 75.0180), (15.4386, 75.0178)],
     },
 ]
 

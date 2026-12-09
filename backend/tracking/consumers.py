@@ -1,5 +1,4 @@
 import json
-import threading
 from urllib.parse import parse_qs
 
 from channels.db import database_sync_to_async
@@ -8,14 +7,6 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 # Close codes (4000-4999 are application defined)
 CLOSE_UNAUTHENTICATED = 4401
 CLOSE_FORBIDDEN = 4403
-
-_listener_lock = threading.Lock()
-_public_listeners = 0
-
-
-def public_listener_count():
-    """Devices currently connected to /ws/public/ on this server process."""
-    return _public_listeners
 
 
 def driver_group_name(vehicle_number):
@@ -44,7 +35,7 @@ def _resolve(token):
 class SecurityConsumer(AsyncWebsocketConsumer):
     """
     Security Monitoring Dashboard stream: vehicle positions, warnings,
-    violations and bystander-broadcast status. Requires a security/admin token
+    and violations. Requires a security/admin token
     passed as ?token=...
     """
     room_group_name = 'security_room'
@@ -83,8 +74,6 @@ class SecurityConsumer(AsyncWebsocketConsumer):
     async def vehicle_update(self, event):
         await self.send(text_data=json.dumps({'type': 'VEHICLE_UPDATE', 'data': event['payload']}))
 
-    async def broadcast_update(self, event):
-        await self.send(text_data=json.dumps({'type': 'BROADCAST_UPDATE', 'data': event['payload']}))
 
 
 class DriverConsumer(AsyncWebsocketConsumer):
@@ -118,44 +107,3 @@ class DriverConsumer(AsyncWebsocketConsumer):
 
     async def driver_alert(self, event):
         await self.send(text_data=json.dumps({'type': 'HUD_ALERT', 'data': event['payload']}))
-
-
-@database_sync_to_async
-def _live_public_broadcasts():
-    from .alerts.service import expire_due_broadcasts, live_broadcasts, serialize_broadcast
-
-    expire_due_broadcasts()
-    return [serialize_broadcast(b, public=True) for b in live_broadcasts().order_by('-started_at')]
-
-
-class PublicAlertConsumer(AsyncWebsocketConsumer):
-    """Anonymous, receive-only stream of bystander broadcasts (one-to-many)."""
-    room_group_name = 'public_alerts'
-
-    async def connect(self):
-        global _public_listeners
-        await self.channel_layer.group_add(self.room_group_name, self.channel_name)
-        await self.accept()
-        with _listener_lock:
-            _public_listeners += 1
-        self.counted = True
-        await self.send(text_data=json.dumps({
-            'type': 'SNAPSHOT',
-            'broadcasts': await _live_public_broadcasts(),
-        }))
-
-    async def disconnect(self, close_code):
-        global _public_listeners
-        if getattr(self, 'counted', False):
-            with _listener_lock:
-                _public_listeners = max(0, _public_listeners - 1)
-            self.counted = False
-        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
-
-    async def receive(self, text_data=None, bytes_data=None):
-        # Receive-only: answer keep-alive pings, ignore everything else.
-        if text_data and len(text_data) < 200 and '"PING"' in text_data:
-            await self.send(text_data=json.dumps({'type': 'PONG'}))
-
-    async def broadcast_event(self, event):
-        await self.send(text_data=json.dumps({'type': event['event'], 'data': event['payload']}))

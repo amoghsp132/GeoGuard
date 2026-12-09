@@ -15,8 +15,6 @@ from .views import (
     LogoutAPIView,
     MeAPIView,
     UpdateLocationAPIView,
-    PushSubscriptionAPIView,
-    NotifyNearbyDriversAPIView,
     AdminUsersAPIView,
     AdminUserDetailAPIView,
     AdminAuditLogsAPIView,
@@ -31,21 +29,6 @@ from .views_access import (
     AreaTypeViewSet,
     SiteSettingsAPIView,
     ZoneAccessRuleViewSet,
-)
-from .views_alerts import (
-    AgentHeartbeatAPIView,
-    AlertCapabilitiesAPIView,
-    BeaconNodeDetailAPIView,
-    BeaconNodeListCreateAPIView,
-    BeaconNodeRotateKeyAPIView,
-    BroadcastDetailAPIView,
-    BroadcastEndAPIView,
-    BroadcastListCreateAPIView,
-    PublicActiveBroadcastsAPIView,
-    PublicPushConfigAPIView,
-    PublicPushSubscribeAPIView,
-    PublicPushUnsubscribeAPIView,
-    PublicZonesAPIView,
 )
 
 router = DefaultRouter()
@@ -75,25 +58,6 @@ urlpatterns = [
     path('auth/logout/', LogoutAPIView.as_view(), name='auth-logout'),
     path('auth/me/', MeAPIView.as_view(), name='auth-me'),
     path('user/location/', UpdateLocationAPIView.as_view(), name='user-location'),
-    path('user/push-subscribe/', PushSubscriptionAPIView.as_view(), name='user-push-subscribe'),
-    path('notify/nearby-drivers/', NotifyNearbyDriversAPIView.as_view(), name='notify-nearby-drivers'),
-
-    # Bystander alerts (operators)
-    path('alerts/capabilities/', AlertCapabilitiesAPIView.as_view(), name='alert-capabilities'),
-    path('broadcasts/', BroadcastListCreateAPIView.as_view(), name='broadcasts'),
-    path('broadcasts/<int:broadcast_id>/', BroadcastDetailAPIView.as_view(), name='broadcast-detail'),
-    path('broadcasts/<int:broadcast_id>/end/', BroadcastEndAPIView.as_view(), name='broadcast-end'),
-    path('beacon-nodes/', BeaconNodeListCreateAPIView.as_view(), name='beacon-nodes'),
-    path('beacon-nodes/<int:node_id>/', BeaconNodeDetailAPIView.as_view(), name='beacon-node-detail'),
-    path('beacon-nodes/<int:node_id>/rotate-key/', BeaconNodeRotateKeyAPIView.as_view(), name='beacon-node-rotate'),
-    path('agent/heartbeat/', AgentHeartbeatAPIView.as_view(), name='agent-heartbeat'),
-
-    # Public (no account)
-    path('public/broadcasts/active/', PublicActiveBroadcastsAPIView.as_view(), name='public-active-broadcasts'),
-    path('public/zones/', PublicZonesAPIView.as_view(), name='public-zones'),
-    path('public/push/config/', PublicPushConfigAPIView.as_view(), name='public-push-config'),
-    path('public/push/subscribe/', PublicPushSubscribeAPIView.as_view(), name='public-push-subscribe'),
-    path('public/push/unsubscribe/', PublicPushUnsubscribeAPIView.as_view(), name='public-push-unsubscribe'),
 
     # Administration
     path('admin/users/', AdminUsersAPIView.as_view(), name='admin-users'),
