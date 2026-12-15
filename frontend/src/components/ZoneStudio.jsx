@@ -32,7 +32,7 @@ function PolygonDrawer({ isDrawing, vertices, onAddVertex }) {
   return null;
 }
 
-export default function ZoneStudio({ zones, onRefreshZones }) {
+export default function ZoneStudio({ zones, organisationId = '', organisationName = '', onRefreshZones }) {
   const [areaTypes, setAreaTypes] = useState([]);
   useEffect(() => { fetchAreaTypes().then(t => Array.isArray(t) && setAreaTypes(t)).catch(() => {}); }, []);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -71,12 +71,17 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
       alert('Please specify a Zone Name.');
       return;
     }
+    if (!organisationId) {
+      alert('Select a site first from the site selector before saving a geofence.');
+      return;
+    }
 
     setSaving(true);
     try {
       const closedCoords = [...newVertices, newVertices[0]];
       await createZone({
         ...formData,
+        organisation: organisationId || undefined,
         coordinates: closedCoords,
         warning_threshold_meters: parseFloat(formData.warning_threshold_meters),
         is_active: true
@@ -122,6 +127,7 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
           </h2>
           <p className="text-xs text-neutral-400 mt-0.5">
             Draw zone outlines, pick an area type and set the warning distance. Who may enter is set under Access control.
+            {organisationName ? ` Saving to: ${organisationName}` : ' Select a site before drawing.'}
           </p>
         </div>
 

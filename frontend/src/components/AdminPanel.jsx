@@ -55,7 +55,7 @@ function RoleBadge({ role }) {
 }
 
 // ── Users Sub-Tab ────────────────────────────────────────────────────────────
-function UsersTab() {
+function UsersTab({ selectedOrganisationId = '', selectedOrganisationName = '' }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -65,7 +65,10 @@ function UsersTab() {
     setError('');
     try {
       const data = await fetchAdminUsers();
-      setUsers(Array.isArray(data) ? data : data.users || data.results || []);
+      const allUsers = Array.isArray(data) ? data : data.users || data.results || [];
+      setUsers(selectedOrganisationName
+        ? allUsers.filter((user) => !user.organisation_name || user.organisation_name === selectedOrganisationName)
+        : allUsers);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -73,7 +76,7 @@ function UsersTab() {
     }
   };
 
-  useEffect(() => { loadUsers(); }, []);
+  useEffect(() => { loadUsers(); }, [selectedOrganisationName]);
 
   const handleRoleChange = async (userId, newRole) => {
     try {
@@ -115,6 +118,8 @@ function UsersTab() {
     setCreateError('');
     try {
       const body = { ...newUser };
+      if (selectedOrganisationName) body.organisation_name = selectedOrganisationName;
+      if (selectedOrganisationId) body.organisation_id = selectedOrganisationId;
       if (body.generate_password) delete body.password;
       if (body.role !== 'MEMBER') delete body.access_role;
       const res = await createAdminUser(body);
@@ -902,7 +907,11 @@ const SUBTABS = [
   { id: 'zones', label: 'Zone Admin', icon: Map },
 ];
 
-export default function AdminPanel({ currentUser }) {
+export default function AdminPanel({
+  currentUser,
+  selectedOrganisationId = '',
+  selectedOrganisationName = '',
+}) {
   const [activeSubTab, setActiveSubTab] = useState('users');
 
   return (
@@ -938,7 +947,12 @@ export default function AdminPanel({ currentUser }) {
 
       {/* Sub-tab content */}
       <div>
-        {activeSubTab === 'users' && <UsersTab />}
+        {activeSubTab === 'users' && (
+          <UsersTab
+            selectedOrganisationId={selectedOrganisationId}
+            selectedOrganisationName={selectedOrganisationName}
+          />
+        )}
         {activeSubTab === 'audit' && <AuditLogsTab />}
         {activeSubTab === 'metrics' && <MetricsTab />}
         {activeSubTab === 'zones' && <ZoneAdminTab />}

@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Value
 from django.db.models.functions import Replace
 from django.utils import timezone
@@ -116,9 +116,30 @@ class RestrictedZoneViewSet(viewsets.ModelViewSet):
     serializer_class = RestrictedZoneSerializer
     permission_classes = [StaffWriteAuthenticatedRead]
 
+    def perform_create(self, serializer):
+        organisation = serializer.validated_data.get('organisation')
+        if organisation is None:
+            profile = ensure_profile(self.request.user)
+            organisation = profile.organisation
+        serializer.save(organisation=organisation)
+
 
 class VehicleViewSet(viewsets.ModelViewSet):
     serializer_class = VehicleSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                self.perform_create(serializer)
+        except IntegrityError:
+            return Response(
+                {'vehicle_number': ['A subject with this ID already exists.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        headers = self.get_success_headers(serializer.data)
+        return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
     def get_permissions(self):
         if self.request.method in ('GET', 'HEAD', 'OPTIONS'):

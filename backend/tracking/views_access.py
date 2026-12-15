@@ -14,6 +14,7 @@ from .models import AccessRole, AreaType, Organisation, RestrictedZone, SiteSett
 from .serializers import (
     AccessRoleSerializer,
     AreaTypeSerializer,
+    OrganisationSerializer,
     SiteSettingsSerializer,
     ZoneAccessRuleSerializer,
 )
@@ -82,6 +83,12 @@ class AreaTypeViewSet(viewsets.ModelViewSet):
         if RestrictedZone.objects.filter(zone_type=area_type.code).exists():
             return error_response('Zones still use this area type.', status.HTTP_409_CONFLICT)
         return super().destroy(request, *args, **kwargs)
+
+
+class OrganisationViewSet(viewsets.ModelViewSet):
+    serializer_class = OrganisationSerializer
+    permission_classes = [StaffReadAdminWrite]
+    queryset = Organisation.objects.all().order_by('name')
 
 
 class ZoneAccessRuleViewSet(viewsets.ModelViewSet):

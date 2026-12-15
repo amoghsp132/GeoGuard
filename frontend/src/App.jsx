@@ -25,6 +25,7 @@ import {
   logoutUser,
   fetchMe,
   fetchSiteSettings,
+  fetchOrganisations,
 } from './api';
 
 // ?demo=1 (used by start_system.bat) auto-runs the road-network demo route once after staff login.
@@ -94,6 +95,7 @@ export default function App() {
   const [vehicles, setVehicles] = useState([]);
   const [violations, setViolations] = useState([]);
   const [presetRoutes, setPresetRoutes] = useState([]);
+  const [organisations, setOrganisations] = useState([]);
   const [wsConnected, setWsConnected] = useState(false);
   const [latestAlert, setLatestAlert] = useState(null);
   const [driverAlert, setDriverAlert] = useState(null);
@@ -106,6 +108,12 @@ export default function App() {
 
   const siteOptions = useMemo(() => {
     const sites = new Map();
+    organisations.forEach((organisation) => {
+      sites.set(String(organisation.id), {
+        id: String(organisation.id),
+        name: organisation.name,
+      });
+    });
     [...zones, ...vehicles].forEach((item) => {
       if (item.organisation == null || !item.organisation_name) return;
       sites.set(String(item.organisation), {
@@ -114,7 +122,7 @@ export default function App() {
       });
     });
     return [...sites.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [zones, vehicles]);
+  }, [zones, vehicles, organisations]);
   const preferredSiteId = selectedSiteId ?? (
     siteOptions.find(site => site.name === 'SDMCET Campus')?.id ?? siteOptions[0]?.id ?? ''
   );
@@ -184,18 +192,20 @@ export default function App() {
   const loadAllData = useCallback(async () => {
     if (!userName) return;
     const staff = STAFF_ROLES.includes(userRole);
-    const [sData, zData, vData, violData, rData] = await Promise.all([
+    const [sData, zData, vData, violData, rData, orgData] = await Promise.all([
       staff ? fetchStats().catch(() => null) : Promise.resolve(null),
       fetchZones().catch(() => null),
       fetchVehicles().catch(() => null),
       staff ? fetchViolations().catch(() => null) : Promise.resolve(null),
       staff ? fetchPresetRoutes().catch(() => null) : Promise.resolve(null),
+      staff ? fetchOrganisations().catch(() => null) : Promise.resolve(null),
     ]);
     if (sData) setStats(sData);
     if (Array.isArray(zData)) setZones(zData);
     if (Array.isArray(vData)) setVehicles(vData);
     if (Array.isArray(violData)) setViolations(violData);
     if (Array.isArray(rData)) setPresetRoutes(rData);
+    if (Array.isArray(orgData)) setOrganisations(orgData);
   }, [userName, userRole]);
 
   const handleLocationSent = useCallback((res) => {
@@ -430,7 +440,12 @@ export default function App() {
             )}
 
             {visibleTab === 'zones' && isStaff && (
-              <ZoneStudio zones={visibleZones} onRefreshZones={loadAllData} />
+              <ZoneStudio
+                zones={visibleZones}
+                organisationId={effectiveSiteId}
+                organisationName={selectedSiteName}
+                onRefreshZones={loadAllData}
+              />
             )}
 
             {visibleTab === 'access' && isStaff && (
@@ -438,6 +453,7 @@ export default function App() {
                 currentUser={currentUser}
                 selectedOrganisationId={effectiveSiteId}
                 selectedOrganisationName={selectedSiteName}
+                onRefresh={loadAllData}
               />
             )}
 
@@ -469,7 +485,11 @@ export default function App() {
             )}
 
             {visibleTab === 'admin' && currentUser?.role === 'ADMIN' && (
-              <AdminPanel currentUser={currentUser} />
+              <AdminPanel
+                currentUser={currentUser}
+                selectedOrganisationId={effectiveSiteId}
+                selectedOrganisationName={selectedSiteName}
+              />
             )}
           </main>
         )}

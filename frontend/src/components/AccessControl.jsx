@@ -446,6 +446,7 @@ export default function AccessControl({
   currentUser,
   selectedOrganisationId = '',
   selectedOrganisationName = '',
+  onRefresh = null,
 }) {
   const isAdmin = currentUser?.role === 'ADMIN';
   const [tab, setTab] = useState('matrix');
@@ -481,7 +482,7 @@ export default function AccessControl({
       {tab === 'matrix' && <AccessMatrix key={`${matrixKey}-${selectedOrganisationId || 'all'}`} isAdmin={isAdmin} selectedOrganisationId={selectedOrganisationId} />}
       {tab === 'roles' && <RolesTab isAdmin={isAdmin} siteSets={siteSets} />}
       {tab === 'areas' && <AreaTypesTab isAdmin={isAdmin} />}
-      {tab === 'site' && <SiteTab isAdmin={isAdmin} site={site} onSaved={(s) => { setSite(s); setMatrixKey(k => k + 1); }} />}
+      {tab === 'site' && <SiteTab isAdmin={isAdmin} site={site} onSaved={(s) => { setSite(s); setMatrixKey(k => k + 1); onRefresh?.(); }} />}
     </div>
   );
 }

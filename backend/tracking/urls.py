@@ -28,6 +28,7 @@ from .views_access import (
     MyAccessPermissionsAPIView,
     PublicAccessRolesAPIView,
     PublicOrganisationsAPIView,
+    OrganisationViewSet,
     AreaTypeViewSet,
     SiteSettingsAPIView,
     ZoneAccessRuleViewSet,
@@ -39,6 +40,7 @@ router.register(r'vehicles', VehicleViewSet, basename='vehicle')
 router.register(r'violations', ViolationLogViewSet, basename='violation')
 router.register(r'access/roles', AccessRoleViewSet, basename='access-role')
 router.register(r'access/area-types', AreaTypeViewSet, basename='area-type')
+router.register(r'access/organisations', OrganisationViewSet, basename='organisation')
 router.register(r'access/rules', ZoneAccessRuleViewSet, basename='access-rule')
 
 urlpatterns = [

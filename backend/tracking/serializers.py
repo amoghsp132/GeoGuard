@@ -6,8 +6,22 @@ from django.utils import timezone
 from shapely.geometry import Polygon
 
 from .models import (RestrictedZone, Vehicle, VehicleTelemetry, ViolationLog, ProximityWarningLog,
-                     AccessRole, AreaType, SiteSettings, ZoneAccessRule)
+                     AccessRole, AreaType, Organisation, SiteSettings, ZoneAccessRule)
 from .access import describe_rule
+
+
+class OrganisationSerializer(serializers.ModelSerializer):
+    def validate_name(self, value):
+        value = ' '.join(str(value).split())
+        if len(value) < 2:
+            raise serializers.ValidationError('Organisation name must be at least 2 characters.')
+        if Organisation.objects.filter(name__iexact=value).exclude(pk=getattr(self.instance, 'pk', None)).exists():
+            raise serializers.ValidationError('An organisation with this name already exists.')
+        return value
+
+    class Meta:
+        model = Organisation
+        fields = ('id', 'name', 'org_type', 'created_at')
 
 
 HEX_COLOR = re.compile(r'^#[0-9a-fA-F]{6}$')
@@ -100,6 +114,11 @@ class VehicleSerializer(serializers.ModelSerializer):
         value = ' '.join(str(value).split()).upper()
         if not re.match(r'^[A-Z0-9][A-Z0-9 -]{1,28}[A-Z0-9]$', value):
             raise serializers.ValidationError('ID may contain letters, digits, spaces and hyphens (3-30).')
+        existing = Vehicle.objects.filter(vehicle_number__iexact=value)
+        if self.instance is not None:
+            existing = existing.exclude(pk=self.instance.pk)
+        if existing.exists():
+            raise serializers.ValidationError('A subject with this ID already exists.')
         return value
 
     class Meta:

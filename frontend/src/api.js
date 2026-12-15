@@ -306,6 +306,8 @@ export const fetchAdminMetrics = () => apiFetch('/admin/metrics/');
 // Access control (roles, area types, zone rules)
 export const fetchSiteSettings = () => apiFetch('/access/site/');
 export const updateSiteSettings = (data) => apiFetch('/access/site/', { method: 'PUT', body: data });
+export const fetchOrganisations = () => apiFetch('/access/organisations/');
+export const createOrganisation = (data) => apiFetch('/access/organisations/', { method: 'POST', body: data });
 export const fetchAccessRoles = (activeOnly = false) => apiFetch(`/access/roles/${activeOnly ? '?active=1' : ''}`);
 export const createAccessRole = (data) => apiFetch('/access/roles/', { method: 'POST', body: data });
 export const updateAccessRole = (id, data) => apiFetch(`/access/roles/${id}/`, { method: 'PATCH', body: data });

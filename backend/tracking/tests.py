@@ -11,6 +11,7 @@ from rest_framework.test import APIClient
 from .models import (
     AuthToken,
     RestrictedZone,
+    Vehicle,
 )
 from .services import is_point_inside_polygon
 
@@ -40,6 +41,17 @@ class SeededTestCase(TestCase):
 
 
 class PerimeterDemoTests(SeededTestCase):
+    def test_duplicate_vehicle_id_returns_validation_error(self):
+        response = self.admin.post('/api/vehicles/', {
+            'vehicle_number': ' emp-1021 ',
+            'driver_name': 'Duplicate Subject',
+            'vehicle_type': 'CAR',
+            'subject_type': 'PERSON',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('vehicle_number', response.json())
+        self.assertEqual(Vehicle.objects.filter(vehicle_number='EMP-1021').count(), 1)
+
     def test_location_ping_route_reaches_input_validation(self):
         response = self.security.post('/api/vehicles/location/', {}, format='json')
         self.assertEqual(response.status_code, 400)

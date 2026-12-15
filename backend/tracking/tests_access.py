@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -484,7 +485,7 @@ class ShowcaseSiteTests(SeededTestCase):
         self.assertEqual(aryan.current_longitude, 67.89)
         self.assertEqual(aryan.current_status, 'APPROACHING_WARNING')
 
-        zone = RestrictedZone.objects.get(name='Campus Restricted Laboratory')
+        zone = RestrictedZone.objects.get(name='Exam Department Restricted Area')
         live_incident = ViolationLog.objects.create(
             vehicle=aryan, zone=zone, latitude=12.345, longitude=67.89,
             status='ACTIVE', security_notes='Live incident; do not overwrite.',
@@ -516,3 +517,18 @@ class ShowcaseSiteTests(SeededTestCase):
             result = process_vehicle_location(subject.id, lat, lng)
         self.assertEqual(result['status'], 'NORMAL')
         self.assertFalse(ViolationLog.objects.filter(vehicle=subject).exists())
+
+
+class CampusGeofenceSeedTests(TestCase):
+    def test_showcase_geofences_use_sdmcet_dhavalagiri_location(self):
+        from .management.commands.seed_showcase_sites import SITE_DATA, seed_showcase
+
+        seed_showcase([])
+        campus = RestrictedZone.objects.get(name='SDMCET Engineering College Boundary')
+        exam = RestrictedZone.objects.get(name='Exam Department Restricted Area')
+        self.assertEqual(campus.coordinates, SITE_DATA['campus']['boundary'])
+        self.assertEqual(SITE_DATA['campus']['center'], (15.4285932, 75.0150177))
+        self.assertGreater(exam.coordinates[0][0], 15.425)
+        self.assertLess(exam.coordinates[0][0], 15.433)
+        self.assertGreater(exam.coordinates[0][1], 75.012)
+        self.assertLess(exam.coordinates[0][1], 75.017)
