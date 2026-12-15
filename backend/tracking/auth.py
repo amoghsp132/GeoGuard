@@ -73,8 +73,32 @@ def ensure_profile(user):
     return profile
 
 
+def assign_organisation(profile, organisation_name='', organisation_id=''):
+    """Link/store an optional organisation name and org ID on a profile without ever blocking."""
+    from .models import Organisation
+    changed = []
+    name = ' '.join(str(organisation_name or '').split())[:150]
+    org_id = ' '.join(str(organisation_id or '').split())[:60]
+    if name:
+        org = Organisation.objects.filter(name__iexact=name).first()
+        if org is None:
+            org, _ = Organisation.objects.get_or_create(name=name)
+        if profile.organisation_id != org.id:
+            profile.organisation = org
+            changed.append('organisation')
+        if profile.organisation_name != org.name:
+            profile.organisation_name = org.name
+            changed.append('organisation_name')
+    if org_id and profile.org_identifier != org_id:
+        profile.org_identifier = org_id
+        changed.append('org_identifier')
+    if changed:
+        profile.save(update_fields=changed)
+
+
 def serialize_user(user):
     profile = ensure_profile(user)
+    org_name = profile.organisation_name or (profile.organisation.name if profile.organisation else '')
     return {
         'id': user.id,
         'username': user.username,
@@ -83,13 +107,15 @@ def serialize_user(user):
         'role': profile.role,
         'phone': profile.phone,
         'assigned_vehicle_number': profile.assigned_vehicle_number,
+        'organisation_name': org_name,
+        'organisation_id': profile.org_identifier,
         'is_active': user.is_active,
         **member_info(profile),
     }
 
 
 def member_info(profile):
-    """Tracked-person details for field-user accounts (empty for staff accounts)."""
+    """Tracked-subject details for individual/driver accounts (empty for staff accounts)."""
     from .models import Vehicle
     number = (profile.assigned_vehicle_number or '').strip()
     if not number:

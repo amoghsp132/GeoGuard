@@ -201,7 +201,7 @@ function UsersTab() {
           <div className="ent-card-head">
             <div>
               <p className="ent-card-title">Create credentials</p>
-              <p className="ent-card-sub">Give a person a login and decide what they may do. Campus members are tracked by GPS with their access role.</p>
+              <p className="ent-card-sub">Give a person a login and decide what they may do. Individual members can share GPS updates with their access role.</p>
             </div>
           </div>
           <div className="ent-card-body grid gap-3 sm:grid-cols-3">
@@ -209,7 +209,7 @@ function UsersTab() {
               <label className="ent-label" htmlFor="nu-type">Account type</label>
               <select id="nu-type" className="ent-select w-full" value={newUser.role}
                 onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
-                <option value="MEMBER">Campus member (tracked person)</option>
+                <option value="MEMBER">Individual member</option>
                 <option value="SECURITY">Security operator</option>
                 <option value="ADMIN">Administrator</option>
                 <option value="DRIVER">Vehicle driver</option>
@@ -249,9 +249,9 @@ function UsersTab() {
             </div>
             {(newUser.role === 'MEMBER' || newUser.role === 'DRIVER') && (
               <div>
-                <label className="ent-label" htmlFor="nu-id">{newUser.role === 'MEMBER' ? 'ID / USN (empty = auto)' : 'Vehicle number'}</label>
+                <label className="ent-label" htmlFor="nu-id">{newUser.role === 'MEMBER' ? 'Tracking ID (optional)' : 'Vehicle number'}</label>
                 <input id="nu-id" className="ent-input w-full font-mono" value={newUser.assigned_vehicle_number}
-                  placeholder={newUser.role === 'MEMBER' ? 'e.g. 2SD23CS011' : 'KA-25-AB-1234'}
+                  placeholder={newUser.role === 'MEMBER' ? 'Leave blank to generate an ID' : 'e.g. KA-25-AB-1234'}
                   onChange={(e) => setNewUser({ ...newUser, assigned_vehicle_number: e.target.value })} />
               </div>
             )}
@@ -282,7 +282,7 @@ function UsersTab() {
 
       {users.some(u => !u.is_active) && !loading && (
         <p className="text-[11px] text-amber-300">
-          Inactive accounts include sign-ups waiting for approval (campus members, security, admins). Check the role, then click Activate to approve.
+          Inactive accounts include sign-ups waiting for approval (members, security operators, and administrators). Check the role, then click Activate to approve.
         </p>
       )}
 

@@ -6,7 +6,7 @@ from tracking.models import Vehicle
 
 
 class Command(BaseCommand):
-    help = 'Load the campus role-based access demo (sub-zones, people, access rules).'
+    help = 'Load universal role-based access demo (zones, people, vehicles, access rules).'
 
     def add_arguments(self, parser):
         parser.add_argument('--if-empty', action='store_true',
@@ -16,10 +16,10 @@ class Command(BaseCommand):
         ensure_builtins()
         removed = remove_legacy_demo()
         if removed:
-            self.stdout.write(f'Removed {removed} non-college demo records.')
+            self.stdout.write(f'Removed {removed} legacy demo records.')
         if options['if_empty'] and Vehicle.objects.filter(subject_type='PERSON').exists():
             self.stdout.write('People already registered; access demo not reloaded.')
             return
         result = seed_access_demo()
         self.stdout.write(self.style.SUCCESS(
-            f"College demo loaded: {result['zones']} zones, {result['people']} people, {result['vehicles']} vehicles."))
+            f"Demo loaded: {result['zones']} zones, {result['people']} people, {result['vehicles']} vehicles."))

@@ -19,54 +19,73 @@ DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 BUILTIN_ROLES = [
     # code, name, set, colour, description
-    ('admin', 'Administrator', 'COMMON', '#1e3a8a', 'Site administration; unrestricted access'),
+    ('admin', 'Administrator', 'COMMON', '#1e3a8a', 'Organisation administration; unrestricted access'),
     ('security', 'Security staff', 'COMMON', '#0f766e', 'Guards and patrol teams'),
     ('visitor', 'Visitor', 'COMMON', '#b45309', 'Registered guest with a visitor pass'),
     ('contractor', 'Contractor', 'COMMON', '#6d28d9', 'Vendors, delivery and maintenance contractors'),
-    ('basic', 'Basic user', 'COMMON', '#64748b', 'Self-registered account; minimal access until the admin assigns a role'),
-    ('student', 'Student', 'CAMPUS', '#2563eb', 'Enrolled student'),
-    ('faculty', 'Faculty', 'CAMPUS', '#0369a1', 'Teaching staff'),
-    ('staff', 'Non-teaching staff', 'CAMPUS', '#475569', 'Office, lab and support staff'),
-    ('resident', 'Resident', 'RESIDENTIAL', '#15803d', 'Flat owner or tenant'),
-    ('domestic-staff', 'Domestic staff', 'RESIDENTIAL', '#a16207', 'Housekeeping, cooks, drivers employed by residents'),
-    ('maintenance', 'Maintenance crew', 'RESIDENTIAL', '#7c2d12', 'Society electricians, plumbers, cleaners'),
+    ('basic', 'Basic user', 'COMMON', '#64748b', 'Self-registered account; starter access until an admin assigns a role'),
+    ('employee', 'Employee / Staff', 'ENTERPRISE', '#2563eb', 'Organisation employee or operational staff'),
+    ('manager', 'Operations Lead', 'ENTERPRISE', '#0369a1', 'Department head, supervisor, or facility lead'),
+    ('logistics', 'Logistics / Fleet', 'ENTERPRISE', '#475569', 'Authorized fleet and internal transport operators'),
+    ('resident', 'Resident', 'RESIDENTIAL', '#15803d', 'Resident, owner or tenant'),
+    ('domestic-staff', 'Support staff', 'RESIDENTIAL', '#a16207', 'Housekeeping, attendants and support personnel'),
+    ('maintenance', 'Maintenance crew', 'RESIDENTIAL', '#7c2d12', 'Facility electricians, technicians and utility crew'),
 ]
 
 BUILTIN_AREA_TYPES = [
     ('GENERAL', 'General restricted zone', 'COMMON'),
-    ('CANTONMENT', 'Cantonment / military zone', 'COMMON'),
-    ('DISASTER_AREA', 'Disaster-hit area', 'COMMON'),
+    ('RESTRICTED_PERIMETER', 'Organisation perimeter', 'COMMON'),
+    ('CANTONMENT', 'Cantonment / defence zone', 'COMMON'),
+    ('DISASTER_AREA', 'Hazard / disaster area', 'COMMON'),
     ('VIP_CORRIDOR', 'VIP movement corridor', 'COMMON'),
-    ('PARKING', 'Parking area', 'COMMON'),
-    ('CAMPUS_RESTRICTED', 'Campus boundary', 'CAMPUS'),
-    ('ACADEMIC_BLOCK', 'Academic block', 'CAMPUS'),
-    ('LABORATORY', 'Laboratory', 'CAMPUS'),
-    ('EXAM_CELL', 'Examination cell', 'CAMPUS'),
-    ('HOSTEL', 'Hostel', 'CAMPUS'),
-    ('SERVER_ROOM', 'Server / data room', 'CAMPUS'),
-    ('ADMIN_OFFICE', 'Administrative office', 'CAMPUS'),
-    ('RESIDENTIAL_TOWER', 'Residential tower', 'RESIDENTIAL'),
-    ('CLUBHOUSE', 'Clubhouse', 'RESIDENTIAL'),
+    ('PARKING', 'Parking & loading bay', 'COMMON'),
+    ('SERVER_ROOM', 'Server / data centre', 'ENTERPRISE'),
+    ('OPERATIONS_FLOOR', 'Operations / lab facility', 'ENTERPRISE'),
+    ('ADMIN_OFFICE', 'Executive / admin wing', 'ENTERPRISE'),
+    ('WAREHOUSE', 'Warehouse / storage vault', 'ENTERPRISE'),
+    ('RESIDENTIAL_TOWER', 'Residential block / tower', 'RESIDENTIAL'),
+    ('CLUBHOUSE', 'Clubhouse & amenities', 'RESIDENTIAL'),
     ('POOL', 'Swimming pool', 'RESIDENTIAL'),
     ('GYM', 'Gymnasium', 'RESIDENTIAL'),
     ('ROOFTOP', 'Terrace / rooftop', 'RESIDENTIAL'),
-    ('UTILITY_ROOM', 'Electrical / utility room', 'RESIDENTIAL'),
-    ('RESIDENTIAL_LAYOUT', 'Residential layout boundary', 'RESIDENTIAL'),
+    ('UTILITY_ROOM', 'Electrical / utility yard', 'RESIDENTIAL'),
+    ('RESIDENTIAL_LAYOUT', 'Residential community boundary', 'RESIDENTIAL'),
     ('WATER_TANK', 'Water tank / pump house', 'RESIDENTIAL'),
-    ('PARK', 'Park / playground', 'RESIDENTIAL'),
+    ('PARK', 'Park / common ground', 'RESIDENTIAL'),
 ]
 
 
 def ensure_builtins():
-    """Create the built-in roles, area types and site settings if missing."""
+    """Create or update the built-in roles, area types, organisations and site settings."""
+    from .models import Organisation
+
     for code, name, role_set, color, desc in BUILTIN_ROLES:
-        AccessRole.objects.get_or_create(
+        AccessRole.objects.update_or_create(
             code=code, defaults={'name': name, 'role_set': role_set, 'color': color,
                                  'description': desc, 'is_builtin': True})
     for code, name, category in BUILTIN_AREA_TYPES:
-        AreaType.objects.get_or_create(
+        AreaType.objects.update_or_create(
             code=code, defaults={'name': name, 'category': category, 'is_builtin': True})
+
+    # Remove obsolete built-in role and area codes after their references are cleared.
+    legacy_roles = ('student', 'faculty', 'staff')
+    for old_role in AccessRole.objects.filter(code__in=legacy_roles, is_builtin=True):
+        if not old_role.subjects.exists() and not old_role.zone_rules.exists():
+            old_role.delete()
+    legacy_areas = ('CAMPUS_RESTRICTED', 'ACADEMIC_BLOCK', 'LABORATORY', 'EXAM_CELL', 'HOSTEL')
+    for old_area in AreaType.objects.filter(code__in=legacy_areas, is_builtin=True):
+        from .models import RestrictedZone
+        if not RestrictedZone.objects.filter(zone_type=old_area.code).exists():
+            old_area.delete()
+
     SiteSettings.load()
+    for org_name, org_type in (
+        ('GeoGuard Organization', 'UNIVERSAL'),
+        ('Enterprise Operations Demo', 'ENTERPRISE'),
+        ('Residential Community Demo', 'RESIDENTIAL'),
+        ('Logistics Facility Demo', 'ENTERPRISE'),
+    ):
+        Organisation.objects.get_or_create(name=org_name, defaults={'org_type': org_type})
 
 
 @dataclass
@@ -131,19 +150,20 @@ def decide(subject, zone, rules_by_zone, now=None):
 
 
 # ---------------------------------------------------------------------------
-# Accounts for tracked people ("campus members")
+# Accounts for tracked people ("organisation members")
 # ---------------------------------------------------------------------------
 
-# Self sign-up never chooses a role: it always gets the Basic user role.
-# Real roles (student, faculty, ...) come from credentials issued by an administrator.
+# Self sign-up never chooses an elevated role: it always gets the Basic user role.
+# Specific roles (employee, manager, resident, ...) are assigned by an administrator.
 SELF_SERVICE_ROLE = 'basic'
 SELF_SERVICE_EXCLUDED = ('admin', 'security')
-ID_PREFIX = {'basic': 'USR', 'student': 'STU', 'faculty': 'FAC', 'staff': 'STF', 'visitor': 'VIS', 'contractor': 'CON',
-             'resident': 'RES', 'domestic-staff': 'DOM', 'maintenance': 'MNT', 'security': 'SEC', 'admin': 'ADM'}
+ID_PREFIX = {'basic': 'USR', 'employee': 'EMP', 'manager': 'MGR', 'logistics': 'LOG',
+             'visitor': 'VIS', 'contractor': 'CON', 'resident': 'RES', 'domestic-staff': 'DOM',
+             'maintenance': 'MNT', 'security': 'SEC', 'admin': 'ADM'}
 
 
 def next_member_id(role):
-    """Suggest the next free ID such as STU-1004 for a role."""
+    """Suggest the next free ID such as EMP-1004 for a role."""
     from .models import Vehicle
     prefix = ID_PREFIX.get(role.code, role.code[:3].upper())
     n = Vehicle.objects.filter(vehicle_number__startswith=f'{prefix}-').count() + 1001
@@ -161,7 +181,7 @@ def link_member(profile, member_id, full_name, phone, role, unit=''):
     subject, created = Vehicle.objects.get_or_create(vehicle_number=member_id, defaults={
         'driver_name': full_name or profile.user.username, 'driver_phone': phone or '',
         'subject_type': 'PERSON', 'vehicle_type': 'CAR', 'access_role': role,
-        'organisation_unit': unit, 'is_active_tracking': True})
+        'organisation_unit': unit or profile.organisation_name or '', 'is_active_tracking': True})
     if not created and subject.access_role is None and role is not None:
         subject.access_role = role
         subject.save(update_fields=['access_role'])

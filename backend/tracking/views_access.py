@@ -9,8 +9,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .access import decide, load_rules_for_role
-from .auth import STAFF_ROLES, error_response, get_role
-from .models import AccessRole, AreaType, RestrictedZone, SiteSettings, Vehicle, ZoneAccessRule
+from .auth import STAFF_ROLES, ensure_profile, error_response, get_role
+from .models import AccessRole, AreaType, Organisation, RestrictedZone, SiteSettings, Vehicle, ZoneAccessRule
 from .serializers import (
     AccessRoleSerializer,
     AreaTypeSerializer,
@@ -43,6 +43,8 @@ class SiteSettingsAPIView(APIView):
         serializer = SiteSettingsSerializer(site, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        if site.site_name:
+            Organisation.objects.get_or_create(name=site.site_name, defaults={'org_type': site.site_type})
         data = serializer.data
         data['active_role_sets'] = sorted(site.active_role_sets())
         return Response(data)
@@ -176,3 +178,59 @@ class PublicAccessRolesAPIView(APIView):
                  .exclude(code__in=SELF_SERVICE_EXCLUDED).order_by('name'))
         return Response({'site_name': site.site_name,
                          'roles': [{'code': r.code, 'name': r.name, 'description': r.description} for r in roles]})
+
+
+class PublicOrganisationsAPIView(APIView):
+    """Searchable directory of organisations for login & sign-up (never blocks new orgs)."""
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        q = ' '.join(str(request.query_params.get('q') or '').split())
+        site = SiteSettings.load()
+        if site.site_name and not Organisation.objects.filter(name__iexact=site.site_name).exists():
+            Organisation.objects.get_or_create(name=site.site_name, defaults={'org_type': site.site_type})
+        qs = Organisation.objects.all()
+        if q:
+            qs = qs.filter(name__icontains=q)
+        orgs = [{'id': o.id, 'name': o.name, 'org_type': o.org_type} for o in qs[:25]]
+        return Response({'organisations': orgs})
+
+
+class MyAccessPermissionsAPIView(APIView):
+    """Organisation-to-user access summary for the signed-in user."""
+
+    def get(self, request):
+        role = get_role(request.user)
+        profile = ensure_profile(request.user)
+        org_name = profile.organisation_name or (profile.organisation.name if profile.organisation else '') or SiteSettings.load().site_name
+        assigned = (profile.assigned_vehicle_number or '').strip().upper()
+        subject = Vehicle.objects.select_related('access_role').filter(vehicle_number=assigned).first() if assigned else None
+        active_zones = RestrictedZone.objects.filter(is_active=True).order_by('name')
+
+        if role == 'ADMIN':
+            access_role_name = 'Administrator'
+            zones = [{'zone': z.id, 'zone_name': z.name, 'zone_type_label': z.get_zone_type_display(),
+                      'allowed': True, 'reason': 'Administrator (unrestricted)'} for z in active_zones]
+        elif subject is not None:
+            access_role_name = subject.access_role.name if subject.access_role else None
+            rules = load_rules_for_role(subject.access_role)
+            zones = []
+            for z in active_zones:
+                d = decide(subject, z, rules)
+                zones.append({'zone': z.id, 'zone_name': z.name, 'zone_type_label': z.get_zone_type_display(),
+                              'allowed': d.allowed, 'reason': d.reason})
+        else:
+            access_role_name = 'Security staff' if role == 'SECURITY' else None
+            zones = [{'zone': z.id, 'zone_name': z.name, 'zone_type_label': z.get_zone_type_display(),
+                      'allowed': role == 'SECURITY',
+                      'reason': 'Security access' if role == 'SECURITY' else f'No access role assigned; {z.name} is restricted'}
+                     for z in active_zones]
+
+        return Response({
+            'organisation_name': org_name,
+            'organisation_id': profile.org_identifier,
+            'assigned_vehicle_number': assigned,
+            'access_role_name': access_role_name,
+            'zones': zones,
+        })

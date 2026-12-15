@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import LandingPage from './components/LandingPage';
 import SignupPage from './components/SignupPage';
 import LoginPage from './components/LoginPage';
 import Header from './components/Header';
 import LiveMap from './components/LiveMap';
-import DriverHUD from './components/DriverHUD';
+import UserPortal from './components/UserPortal';
 import ZoneStudio from './components/ZoneStudio';
 import AuditTrail from './components/AuditTrail';
 import AdminPanel from './components/AdminPanel';
@@ -26,11 +27,9 @@ import {
   fetchSiteSettings,
 } from './api';
 
-// ?demo=1 (used by start_system.bat) only auto-runs the campus simulation.
-// It never signs anyone in: the operator must log in with a real account first.
+// ?demo=1 (used by start_system.bat) auto-runs the road-network demo route once after staff login.
 const DEMO_MODE = new URLSearchParams(window.location.search).get('demo') === '1';
 const STAFF_ROLES = ['ADMIN', 'SECURITY'];
-const DEFAULT_SIM_VEHICLE = 'STU-1021';
 
 function clearDemoFlagFromUrl() {
   try {
@@ -78,10 +77,10 @@ function keepSocketOpen(open, { onUp, onDown, onAuthFailure }) {
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState(() => getStoredUser());
-  // Navigation View: 'signup' | 'login' | 'dashboard'
+  // Navigation View: 'landing' | 'signup' | 'login' | 'dashboard'
   const [currentView, setCurrentView] = useState(() => {
     if (getStoredUser()) return 'dashboard';
-    return 'login';
+    return 'landing';
   });
   const [authNotice, setAuthNotice] = useState('');
 
@@ -89,7 +88,7 @@ export default function App() {
   const userName = currentUser?.username || '';
   const assignedVehicle = currentUser?.assigned_vehicle_number || '';
   const isStaff = STAFF_ROLES.includes(userRole);
-  const [activeTab, setActiveTab] = useState(() => (getStoredUser()?.role === 'DRIVER' ? 'driver' : 'security'));
+  const [activeTab, setActiveTab] = useState(() => (getStoredUser()?.role === 'DRIVER' ? 'portal' : 'security'));
   const [stats, setStats] = useState(null);
   const [zones, setZones] = useState([]);
   const [vehicles, setVehicles] = useState([]);
@@ -109,7 +108,7 @@ export default function App() {
   const handleAuthSuccess = (user) => {
     setAuthNotice('');
     setCurrentUser(user);
-    setActiveTab(user?.role === 'DRIVER' ? 'driver' : 'security');
+    setActiveTab(user?.role === 'DRIVER' ? 'portal' : 'security');
     setCurrentView('dashboard');
   };
 
@@ -156,7 +155,7 @@ export default function App() {
       fetchZones().catch(() => null),
       fetchVehicles().catch(() => null),
       staff ? fetchViolations().catch(() => null) : Promise.resolve(null),
-      fetchPresetRoutes().catch(() => null),
+      staff ? fetchPresetRoutes().catch(() => null) : Promise.resolve(null),
     ]);
     if (sData) setStats(sData);
     if (Array.isArray(zData)) setZones(zData);
@@ -164,6 +163,13 @@ export default function App() {
     if (Array.isArray(violData)) setViolations(violData);
     if (Array.isArray(rData)) setPresetRoutes(rData);
   }, [userName, userRole]);
+
+  const handleLocationSent = useCallback((res) => {
+    if (res && res.status !== 'NORMAL') {
+      setLatestAlert(res);
+    }
+    loadAllData();
+  }, [loadAllData]);
 
   useEffect(() => {
     if (currentView === 'dashboard') {
@@ -173,8 +179,9 @@ export default function App() {
 
   // RBAC: the visible tab is always one the role may see
   let visibleTab = activeTab;
-  if (userRole === 'DRIVER') visibleTab = 'driver';
+  if (userRole === 'DRIVER') visibleTab = 'portal';
   else if (userRole !== 'ADMIN' && activeTab === 'admin') visibleTab = 'security';
+  else if (isStaff && activeTab === 'portal') visibleTab = 'security';
 
   // Security room stream (staff only)
   useEffect(() => {
@@ -232,34 +239,32 @@ export default function App() {
     );
   }, [currentView, userName, userRole]);
 
-  // Driver companion stream (drivers: own vehicle; staff: simulator vehicle)
-  const hudVehicle = assignedVehicle || DEFAULT_SIM_VEHICLE;
+  // Individual user / driver live warning stream
   useEffect(() => {
-    if (currentView !== 'dashboard' || !userName) return undefined;
-    if (userRole === 'DRIVER' && !assignedVehicle) return undefined;
+    if (currentView !== 'dashboard' || !userName || userRole !== 'DRIVER' || !assignedVehicle) return undefined;
     return keepSocketOpen(
       (onOpen, onError, onClose) => createDriverWebSocket(
-        hudVehicle,
+        assignedVehicle,
         (msg) => {
-          if (msg.type === 'DRIVER_CONNECTED' && userRole === 'DRIVER') setWsConnected(true);
+          if (msg.type === 'DRIVER_CONNECTED') setWsConnected(true);
           if (msg.type === 'HUD_ALERT') setDriverAlert(msg.data);
         },
         onOpen, onError, onClose,
       ),
-      { onDown: () => userRole === 'DRIVER' && setWsConnected(false) },
+      {
+        onDown: () => setWsConnected(false),
+        onAuthFailure: () => window.dispatchEvent(new CustomEvent('geoguard:auth-expired')),
+      },
     );
-  }, [currentView, userName, userRole, assignedVehicle, hudVehicle]);
+  }, [currentView, userName, userRole, assignedVehicle]);
 
-  // start_system.bat opens ?demo=1: run the campus-boundary simulation once after a staff login.
+  // start_system.bat opens ?demo=1: run the perimeter breach route once after a staff login.
   useEffect(() => {
     if (!DEMO_MODE || demoStartedRef.current) return;
     if (currentView !== 'dashboard' || !isStaff || !wsConnected || !presetRoutes.length) return;
 
-    const route = presetRoutes.find(item => item.id === 'campus_boundary_breach');
-    if (!route) {
-      console.error('Campus boundary demo route is not available.');
-      return;
-    }
+    const route = presetRoutes.find(item => item.id === 'restricted_perimeter_breach') || presetRoutes[0];
+    if (!route) return;
     demoStartedRef.current = true;
     clearDemoFlagFromUrl();
 
@@ -273,10 +278,10 @@ export default function App() {
             latitude: waypoint.lat,
             longitude: waypoint.lng,
             speed: waypoint.speed,
-            heading: waypoint.heading
+            heading: waypoint.heading,
           });
         } catch (error) {
-          console.error('Campus boundary demo could not send a location update:', error);
+          console.error('Demo simulation could not send a location update:', error);
           return;
         }
         await new Promise(resolve => setTimeout(resolve, 3000));
@@ -288,12 +293,22 @@ export default function App() {
     };
   }, [currentView, isStaff, presetRoutes, wsConnected]);
 
+  // 1. Landing Page
+  if (!currentUser && currentView === 'landing') {
+    return (
+      <LandingPage
+        onGoToLogin={() => setCurrentView('login')}
+        onGoToSignup={() => setCurrentView('signup')}
+      />
+    );
+  }
+
   // 2. Signup Page View
   if (currentView === 'signup') {
     return (
       <SignupPage
         onGoToLogin={() => setCurrentView('login')}
-        onGoToLanding={() => setCurrentView('login')}
+        onGoToLanding={() => setCurrentView('landing')}
         onAuthSuccess={handleAuthSuccess}
       />
     );
@@ -305,6 +320,7 @@ export default function App() {
       <LoginPage
         notice={authNotice}
         onGoToSignup={() => setCurrentView('signup')}
+        onGoToLanding={() => setCurrentView('landing')}
         onAuthSuccess={handleAuthSuccess}
       />
     );
@@ -312,6 +328,7 @@ export default function App() {
 
   // 4. Dashboard
   const fullBleed = visibleTab === 'security' && isStaff;
+  const footerOrg = currentUser?.organisation_name || siteName || 'Access & Geofence Control';
   return (
     <div className="flex min-h-screen bg-black font-sans text-neutral-100">
       <Sidebar
@@ -320,6 +337,7 @@ export default function App() {
         setActiveTab={setActiveTab}
         activeIncidents={stats?.active_violations ?? 0}
         siteName={siteName}
+        organisationName={currentUser?.organisation_name || ''}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header
@@ -335,7 +353,6 @@ export default function App() {
             setActiveTab('security');
             setFocusTarget({ ...result, at: Date.now() });
           }}
-          onUserUpdated={(user) => setCurrentUser(prev => ({ ...prev, ...user }))}
           onLogout={handleLogout}
         />
 
@@ -344,6 +361,7 @@ export default function App() {
             zones={zones}
             vehicles={vehicles}
             violations={violations}
+            presetRoutes={presetRoutes}
             latestAlert={latestAlert}
             soundEnabled={soundEnabled}
             setSoundEnabled={setSoundEnabled}
@@ -352,21 +370,14 @@ export default function App() {
           />
         ) : (
           <main className="w-full flex-1 p-4 sm:p-6">
-            {visibleTab === 'driver' && (
-              <DriverHUD
-                presetRoutes={presetRoutes}
+            {visibleTab === 'portal' && (
+              <UserPortal
+                currentUser={currentUser}
                 zones={zones}
-                selectedVehicleNumber={hudVehicle}
                 driverAlert={driverAlert}
                 soundEnabled={soundEnabled}
                 setSoundEnabled={setSoundEnabled}
-                canSimulateOthers={isStaff}
-                onLocationSent={(res) => {
-                  if (res && res.status !== 'NORMAL') {
-                    setLatestAlert(res);
-                  }
-                  loadAllData();
-                }}
+                onLocationSent={handleLocationSent}
               />
             )}
 
@@ -395,7 +406,7 @@ export default function App() {
         {!fullBleed && (
           <footer className="border-t border-neutral-800 bg-neutral-950 px-6 py-2.5 text-[11px] text-neutral-500">
             <div className="flex flex-col items-center justify-between gap-2 sm:flex-row">
-              <p>GeoGuard · Role-based geofence access control · {siteName || 'SDMCET Dharwad'}</p>
+              <p>GeoGuard · Road-Network-Aware GPS Geofencing · {footerOrg}</p>
             </div>
           </footer>
         )}

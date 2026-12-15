@@ -14,11 +14,16 @@ import {
 } from '../api';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const SET_LABELS = { COMMON: 'All sites', CAMPUS: 'Campus', RESIDENTIAL: 'Residential', CUSTOM: 'Custom' };
+const SET_LABELS = {
+  COMMON: 'All organisations',
+  ENTERPRISE: 'Enterprise & industrial',
+  RESIDENTIAL: 'Residential',
+  CUSTOM: 'Custom',
+};
 const SITE_TYPES = [
-  { value: 'CAMPUS', label: 'Campus / institution', hint: 'Students, faculty, staff, visitors, contractors, security' },
+  { value: 'UNIVERSAL', label: 'Universal', hint: 'Enable enterprise, residential, and shared roles' },
+  { value: 'ENTERPRISE', label: 'Enterprise & industrial', hint: 'Employees, operations, logistics, contractors, visitors, security' },
   { value: 'RESIDENTIAL', label: 'Residential community', hint: 'Residents, domestic staff, maintenance, visitors, security' },
-  { value: 'MIXED', label: 'Campus and residential', hint: 'Both role sets are available' },
   { value: 'CUSTOM', label: 'Custom roles only', hint: 'Only common roles and roles you define' },
 ];
 
@@ -253,7 +258,7 @@ function RolesTab({ isAdmin, siteSets }) {
         <div className="ent-card-head">
           <div>
             <p className="ent-card-title">Roles</p>
-            <p className="ent-card-sub">Built-in campus and residential role sets plus your own custom roles.</p>
+            <p className="ent-card-sub">Universal, enterprise, residential, and custom role sets.</p>
           </div>
         </div>
         {error && <div className="ent-error m-3">{error}</div>}
@@ -336,7 +341,7 @@ function AreaTypesTab({ isAdmin }) {
         <div className="ent-card-head">
           <div>
             <p className="ent-card-title">Area types</p>
-            <p className="ent-card-sub">Categories used when drawing zones (hostel, server room, clubhouse…).</p>
+            <p className="ent-card-sub">Categories used when drawing zones (operations, storage, residential blocks, utilities).</p>
           </div>
         </div>
         {error && <div className="ent-error m-3">{error}</div>}
@@ -385,7 +390,7 @@ function AreaTypesTab({ isAdmin }) {
 }
 
 function SiteTab({ isAdmin, site, onSaved }) {
-  const [form, setForm] = useState({ site_name: site?.site_name || '', site_type: site?.site_type || 'CAMPUS' });
+  const [form, setForm] = useState({ site_name: site?.site_name || '', site_type: site?.site_type || 'UNIVERSAL' });
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   useEffect(() => { if (site) setForm({ site_name: site.site_name, site_type: site.site_type }); }, [site]);
@@ -396,7 +401,7 @@ function SiteTab({ isAdmin, site, onSaved }) {
     try {
       const res = await updateSiteSettings(form);
       onSaved(res);
-      setMsg('Site settings saved. The access matrix now shows the roles for this site type.');
+      setMsg('Organisation settings saved. The access matrix now shows roles for this organisation type.');
     } catch (err) { setError(err.message); }
   };
 
@@ -404,18 +409,18 @@ function SiteTab({ isAdmin, site, onSaved }) {
     <form className="ent-card max-w-2xl" onSubmit={save}>
       <div className="ent-card-head">
         <div>
-          <p className="ent-card-title">Site profile</p>
-          <p className="ent-card-sub">The site type decides which role set is active. Common and custom roles are always available.</p>
+          <p className="ent-card-title">Organisation profile</p>
+          <p className="ent-card-sub">The organisation type decides which role set is active. Common and custom roles are always available.</p>
         </div>
       </div>
       <div className="ent-card-body space-y-4">
         {msg && <div className="ent-ok">{msg}</div>}
         {error && <div className="ent-error">{error}</div>}
-        <div><label className="ent-label" htmlFor="site-name">Site name</label>
+        <div><label className="ent-label" htmlFor="site-name">Organisation name</label>
           <input id="site-name" className="ent-input w-full" disabled={!isAdmin} value={form.site_name}
             onChange={(e) => setForm({ ...form, site_name: e.target.value })} /></div>
         <div>
-          <p className="ent-label">Site type</p>
+          <p className="ent-label">Organisation type</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {SITE_TYPES.map(t => (
               <label key={t.value} className="flex cursor-pointer items-start gap-2.5 rounded border p-3"
@@ -444,20 +449,20 @@ export default function AccessControl({ currentUser }) {
   const [matrixKey, setMatrixKey] = useState(0);
 
   useEffect(() => { fetchSiteSettings().then(setSite).catch(() => {}); }, []);
-  const siteSets = site?.active_role_sets || ['COMMON', 'CUSTOM', 'CAMPUS'];
+  const siteSets = site?.active_role_sets || ['COMMON', 'CUSTOM', 'ENTERPRISE', 'RESIDENTIAL'];
 
   const tabs = [
     { id: 'matrix', label: 'Access matrix', icon: KeyRound },
     { id: 'roles', label: 'Roles', icon: Users },
     { id: 'areas', label: 'Area types', icon: Shapes },
-    { id: 'site', label: 'Site profile', icon: Building2 },
+    { id: 'site', label: 'Organisation profile', icon: Building2 },
   ];
 
   return (
     <div className="ent-page">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="ent-card ent-kpi"><p className="ent-kpi-label">Site</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>{site?.site_name || '—'}</p></div>
-        <div className="ent-card ent-kpi"><p className="ent-kpi-label">Site type</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>{SITE_TYPES.find(t => t.value === site?.site_type)?.label || '—'}</p></div>
+        <div className="ent-card ent-kpi"><p className="ent-kpi-label">Organisation</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>{site?.site_name || '—'}</p></div>
+        <div className="ent-card ent-kpi"><p className="ent-kpi-label">Organisation type</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>{SITE_TYPES.find(t => t.value === site?.site_type)?.label || '—'}</p></div>
         <div className="ent-card ent-kpi"><p className="ent-kpi-label">Default policy</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>Deny unless granted</p></div>
       </div>
       <div className="ent-tabs" role="tablist">

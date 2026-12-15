@@ -291,9 +291,9 @@ class Command(BaseCommand):
         layer = get_channel_layer()
         channel = async_to_sync(layer.new_channel)()
         async_to_sync(layer.group_add)('security_room', channel)
-        campus = next(z for z in zones if z.zone_type == 'CAMPUS_RESTRICTED')
-        c_lat = sum(p[0] for p in campus.coordinates[:-1]) / (len(campus.coordinates) - 1)
-        c_lng = sum(p[1] for p in campus.coordinates[:-1]) / (len(campus.coordinates) - 1)
+        perimeter = next(z for z in zones if z.zone_type == 'RESTRICTED_PERIMETER')
+        c_lat = sum(p[0] for p in perimeter.coordinates[:-1]) / (len(perimeter.coordinates) - 1)
+        c_lng = sum(p[1] for p in perimeter.coordinates[:-1]) / (len(perimeter.coordinates) - 1)
         e2e = []
         for i in range(200):
             t0 = time.perf_counter()

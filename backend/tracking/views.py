@@ -20,6 +20,7 @@ from .auth import (
     IsAnyRole,
     IsStaffRole,
     StaffWriteAuthenticatedRead,
+    assign_organisation,
     clear_login_failures,
     client_ip,
     ensure_profile,
@@ -28,6 +29,7 @@ from .auth import (
     is_loopback_request,
     issue_token,
     lockout_remaining_seconds,
+    member_info,
     record_login_failure,
     revoke_user_tokens,
     serialize_user,
@@ -47,7 +49,6 @@ from .serializers import (
     ViolationLogSerializer,
 )
 from .services import process_vehicle_location
-from .auth import member_info
 
 USERNAME_RE = re.compile(r'^[A-Za-z0-9_.@+-]{3,150}$')
 VEHICLE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 \-]{2,29}$')
@@ -102,7 +103,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
 class VehicleLocationUpdateAPIView(APIView):
     """
     GPS ping from a driver's phone (or the route simulator):
-    {"vehicle_number": "STU-1021", "latitude": 15.4290, "longitude": 75.0150,
+    {"vehicle_number": "MEM-1021", "latitude": 15.4290, "longitude": 75.0150,
      "speed": 42.5, "heading": 85.0}
 
     Drivers may only report their assigned vehicle. Security/admin accounts
@@ -186,8 +187,8 @@ class DashboardStatsAPIView(APIView):
 
 class PresetRoutesAPIView(APIView):
     """
-    Pre-mapped GPS trajectories on the SDMCET campus for demonstrating
-    warnings, role-based violations and permitted entry.
+    Pre-mapped GPS trajectories along real road networks for demonstrating
+    proximity warnings, role-based violations and permitted entry.
     """
     permission_classes = [IsAnyRole]
 
@@ -197,22 +198,21 @@ class PresetRoutesAPIView(APIView):
 
 
 def seed_demo_data(passwords=None):
-    """Load the SDMCET campus demo: campus boundary, college zones, people,
-    vehicles, access rules and the admin/security/driver demo accounts.
+    """Load universal demo data: perimeter boundary, sub-zones, people,
+    vehicles, access rules, organisations and admin/security/driver accounts.
 
     passwords: optional {'admin': ..., 'security': ..., 'driver': ...}; a hosted
     server passes its own instead of the public demo passwords.
     """
     passwords = passwords or {}
-    # Campus boundary (SDMCET). Sub-zones, people and vehicles come from access_demo.
-    campus_zone_defaults = {
-        'description': 'Restricted-area geofence following the SDM College of Engineering and Technology campus boundary mapped from OpenStreetMap.',
-        'zone_type': 'CAMPUS_RESTRICTED',
+    perimeter_defaults = {
+        'description': 'Primary restricted-area perimeter mapped along the surrounding road network from OpenStreetMap.',
+        'zone_type': 'RESTRICTED_PERIMETER',
         'severity': 'HIGH',
         'warning_threshold_meters': 400.0,
         'is_active': True,
         'color': '#f97316',
-        # Campus outline from OpenStreetMap; stored as [latitude, longitude].
+        # Perimeter outline from OpenStreetMap; stored as [latitude, longitude].
         'coordinates': [
             [15.4311411, 75.0122669],
             [15.4309472, 75.0123040],
@@ -241,16 +241,16 @@ def seed_demo_data(passwords=None):
             [15.4311411, 75.0122669]
         ]
     }
-    zone2 = RestrictedZone.objects.filter(zone_type='CAMPUS_RESTRICTED').first()
+    zone2 = RestrictedZone.objects.filter(zone_type='RESTRICTED_PERIMETER').first()
     if zone2:
-        zone2.name = "Campus Restricted Area"
-        for field, value in campus_zone_defaults.items():
+        zone2.name = "Main Facility Perimeter"
+        for field, value in perimeter_defaults.items():
             setattr(zone2, field, value)
         zone2.save()
     else:
         zone2 = RestrictedZone.objects.create(
-            name="Campus Restricted Area",
-            **campus_zone_defaults
+            name="Main Facility Perimeter",
+            **perimeter_defaults
         )
 
     # Demo Users for Role-Based Access Control
@@ -267,10 +267,11 @@ def seed_demo_data(passwords=None):
     admin_user.is_superuser = True
     admin_user.is_active = True
     admin_user.save()
-    UserProfile.objects.update_or_create(
+    admin_prof, _ = UserProfile.objects.update_or_create(
         user=admin_user,
         defaults={'role': 'ADMIN', 'phone': ''}
     )
+    assign_organisation(admin_prof, 'GeoGuard Organization', 'ADM-001')
 
     # 2. Security Personnel
     sec_user, _ = User.objects.get_or_create(
@@ -283,12 +284,13 @@ def seed_demo_data(passwords=None):
     sec_user.set_password(passwords.get("security", "security123"))
     sec_user.is_active = True
     sec_user.save()
-    UserProfile.objects.update_or_create(
+    sec_prof, _ = UserProfile.objects.update_or_create(
         user=sec_user,
         defaults={'role': 'SECURITY', 'phone': ''}
     )
+    assign_organisation(sec_prof, 'GeoGuard Organization', 'SEC-0007')
 
-    # 3. Vehicle Driver
+    # 3. Tracked Member / Driver
     driver_user, _ = User.objects.get_or_create(
         username="driver",
         defaults={'email': 'driver@example.com', 'first_name': 'Demo', 'last_name': 'Driver'}
@@ -299,15 +301,15 @@ def seed_demo_data(passwords=None):
     driver_user.set_password(passwords.get("driver", "driver123"))
     driver_user.is_active = True
     driver_user.save()
-    UserProfile.objects.update_or_create(
+    drv_prof, _ = UserProfile.objects.update_or_create(
         user=driver_user,
-        defaults={'role': 'DRIVER', 'phone': '', 'assigned_vehicle_number': 'STU-1021'}
+        defaults={'role': 'DRIVER', 'phone': '', 'assigned_vehicle_number': 'EMP-1021'}
     )
+    assign_organisation(drv_prof, 'Enterprise Operations Demo', 'EMP-1021')
 
     for username in ('admin', 'security', 'driver'):
         clear_login_failures(username)
 
-    # Campus role-based access demo (sub-zones, people, rules)
     from .access_demo import seed_access_demo
     seed_access_demo()
 
@@ -366,6 +368,8 @@ class RegisterAPIView(APIView):
         reg_longitude = request.data.get('longitude')
         member_role = None
         member_id = str(request.data.get('member_id') or '').strip().upper()
+        organisation_name = ' '.join(str(request.data.get('organisation_name') or '').split())[:150]
+        organisation_id = ' '.join(str(request.data.get('organisation_id') or '').split())[:60]
 
         if role == 'MEMBER':
             # Self-registered person: always the Basic user role (no role choice);
@@ -396,8 +400,13 @@ class RegisterAPIView(APIView):
                 return error_response('Phone must contain 7 to 15 digits.')
         elif not _validate_phone(phone):
             return error_response('A valid phone number containing 7 to 15 digits is required.')
-        if role == 'DRIVER' and vehicle_number and not VEHICLE_RE.match(vehicle_number):
-            return error_response('Vehicle number may contain letters, digits, spaces and hyphens (3-30).')
+        if role == 'DRIVER':
+            if not vehicle_number:
+                return error_response('A vehicle or tracking ID is required for a driver account.')
+            if not VEHICLE_RE.match(vehicle_number):
+                return error_response('Vehicle number may contain letters, digits, spaces and hyphens (3-30).')
+            if Vehicle.objects.filter(vehicle_number=vehicle_number).exists():
+                return error_response('This vehicle or tracking ID is already registered.')
 
         latitude = longitude = None
         if reg_latitude is not None or reg_longitude is not None:
@@ -431,6 +440,7 @@ class RegisterAPIView(APIView):
                 phone=phone,
                 assigned_vehicle_number=vehicle_number if role == 'DRIVER' else '',
             )
+            assign_organisation(profile, organisation_name, organisation_id)
             if latitude is not None and longitude is not None:
                 profile.last_known_latitude = latitude
                 profile.last_known_longitude = longitude
@@ -440,11 +450,18 @@ class RegisterAPIView(APIView):
             if role == 'DRIVER' and vehicle_number:
                 Vehicle.objects.get_or_create(
                     vehicle_number=vehicle_number,
-                    defaults={'driver_name': full_name or username, 'driver_phone': phone, 'vehicle_type': 'CAR'}
+                    defaults={'driver_name': full_name or username, 'driver_phone': phone, 'vehicle_type': 'CAR',
+                              'organisation_unit': organisation_name}
                 )
             if role == 'MEMBER':
                 from .access import link_member, next_member_id
-                link_member(profile, member_id or next_member_id(member_role), full_name, phone, member_role)
+                candidate_id = member_id
+                if not candidate_id and organisation_id:
+                    org_upper = organisation_id.upper()
+                    if VEHICLE_RE.match(org_upper) and not Vehicle.objects.filter(vehicle_number=org_upper).exists():
+                        candidate_id = org_upper
+                link_member(profile, candidate_id or next_member_id(member_role), full_name, phone, member_role,
+                            organisation_name)
 
         if needs_approval:
             return Response({
@@ -515,6 +532,11 @@ class LoginAPIView(APIView):
         clear_login_failures(username)
         self._audit(request, user.username, True)
         profile = ensure_profile(user)
+        assign_organisation(
+            profile,
+            request.data.get('organisation_name', ''),
+            request.data.get('organisation_id', ''),
+        )
 
         login_lat = request.data.get('latitude')
         login_lng = request.data.get('longitude')
@@ -561,10 +583,16 @@ class MeAPIView(APIView):
         fields = []
         if 'phone' in request.data:
             phone = str(request.data.get('phone') or '').strip()
-            if not _validate_phone(phone):
+            if phone and not _validate_phone(phone):
                 return error_response('A valid phone number containing 7 to 15 digits is required.')
             profile.phone = phone
             fields.append('phone')
+        if 'organisation_name' in request.data or 'organisation_id' in request.data:
+            assign_organisation(
+                profile,
+                request.data.get('organisation_name', ''),
+                request.data.get('organisation_id', ''),
+            )
         if 'new_password' in request.data:
             current = str(request.data.get('current_password') or '')
             new_password = str(request.data.get('new_password') or '')
@@ -615,6 +643,11 @@ def _active_admin_count(exclude_user=None):
 
 def _admin_user_row(user):
     profile = getattr(user, 'profile', None)
+    org_name = ''
+    org_id = ''
+    if profile:
+        org_name = profile.organisation_name or (profile.organisation.name if profile.organisation else '')
+        org_id = profile.org_identifier
     return {
         'id': user.id,
         'username': user.username,
@@ -627,6 +660,8 @@ def _admin_user_row(user):
         'role': profile.role if profile else 'DRIVER',
         'phone': profile.phone if profile else '',
         'assigned_vehicle_number': profile.assigned_vehicle_number if profile else '',
+        'organisation_name': org_name,
+        'organisation_id': org_id,
         **(member_info(profile) if profile else {}),
     }
 
@@ -685,10 +720,15 @@ class AdminUsersAPIView(APIView):
                                             is_staff=(role == 'ADMIN'), is_superuser=(role == 'ADMIN'))
             profile = UserProfile.objects.create(user=user, role='DRIVER' if role == 'MEMBER' else role, phone=phone,
                                                  assigned_vehicle_number=vehicle_number if role == 'DRIVER' else '')
+            assign_organisation(
+                profile,
+                request.data.get('organisation_name') or request.data.get('organisation_unit') or '',
+                request.data.get('organisation_id') or vehicle_number or '',
+            )
             if role == 'MEMBER':
                 from .access import link_member, next_member_id
                 link_member(profile, vehicle_number or next_member_id(member_role), full_name, phone, member_role,
-                            str(request.data.get('organisation_unit') or '')[:100])
+                            str(request.data.get('organisation_unit') or request.data.get('organisation_name') or '')[:100])
         body = {'user': _admin_user_row(user), 'message': f'User {username} created.'}
         if generated:
             body['generated_password'] = generated  # shown once; only the hash is stored
@@ -737,6 +777,13 @@ class AdminUserDetailAPIView(APIView):
                 return error_response('Vehicle number may contain letters, digits, spaces and hyphens (3-30).')
             profile.assigned_vehicle_number = vehicle_number
             profile.save(update_fields=['assigned_vehicle_number'])
+
+        if 'organisation_name' in request.data or 'organisation_id' in request.data:
+            assign_organisation(
+                profile,
+                request.data.get('organisation_name', ''),
+                request.data.get('organisation_id', ''),
+            )
 
         if request.data.get('password'):
             password = str(request.data.get('password'))

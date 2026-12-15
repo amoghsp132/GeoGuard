@@ -9,40 +9,41 @@ import {
   Loader2,
   MapPin,
   CheckCircle2,
-  Users
+  Users,
 } from 'lucide-react';
 import { registerUser } from '../api';
 import BrandMark from './BrandMark';
+import OrganisationSelector from './OrganisationSelector';
 
 const ROLES = [
   {
     id: 'MEMBER',
-    label: 'Basic user (urgent access)',
-    description: 'No college login yet? Get a basic account now; the admin assigns your real role later',
+    label: 'Individual / Organisation Member',
+    description: 'New to the organisation? Get starter access right away; your admin can assign a specialized role later.',
     icon: Users,
   },
   {
-    id: 'SECURITY',
-    label: 'Security Personnel',
-    description: 'Monitor people and vehicles, manage incidents (needs admin approval)',
-    icon: Shield,
-  },
-  {
     id: 'DRIVER',
-    label: 'Vehicle driver',
-    description: 'Drive with real-time zone warnings for your vehicle',
+    label: 'Vehicle Driver / Fleet Operator',
+    description: 'Drive with real-time road-network proximity warnings and zone alerts for your vehicle.',
     icon: Car,
   },
   {
+    id: 'SECURITY',
+    label: 'Security Operator',
+    description: 'Monitor live movements, manage alerts and incident logs (requires admin approval).',
+    icon: Shield,
+  },
+  {
     id: 'ADMIN',
-    label: 'Admin',
-    description: 'Full system management (needs admin approval)',
+    label: 'Organisation Administrator',
+    description: 'Configure restricted zones, access matrix, roles and users (requires admin approval).',
     icon: UserCheck,
   },
 ];
 
 const STEP_HEADINGS = {
-  MEMBER: 'Create a basic account',
+  MEMBER: 'Create a member account',
   SECURITY: 'Create your Security account',
   DRIVER: 'Create your Driver account',
   ADMIN: 'Create Admin account',
@@ -53,13 +54,14 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
   const [role, setRole] = useState('');
 
   // Form fields
+  const [organisationName, setOrganisationName] = useState('');
+  const [organisationId, setOrganisationId] = useState('');
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [vehicleNumber, setVehicleNumber] = useState('');
-  const [memberId, setMemberId] = useState('');
   const [pendingMessage, setPendingMessage] = useState('');
   const isMember = role === 'MEMBER';
 
@@ -74,10 +76,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
   const handleContinue = () => {
     if (!role) return;
     setStep(2);
-    // GPS is on by default: ask for the position as soon as the form opens.
-    if (locationStatus === 'idle') captureLocation();
   };
-
 
   const handleBack = () => {
     if (step === 2) {
@@ -103,7 +102,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
         setCapturedLocation({
           lat: position.coords.latitude,
           lng: position.coords.longitude,
-          accuracy: position.coords.accuracy
+          accuracy: position.coords.accuracy,
         });
         setLocationStatus('success');
       },
@@ -136,7 +135,8 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
         phone,
         role,
         vehicle_number: role === 'DRIVER' ? vehicleNumber : '',
-        member_id: isMember ? memberId : undefined,
+        organisation_name: organisationName.trim(),
+        organisation_id: organisationId.trim(),
       };
 
       if (capturedLocation) {
@@ -162,20 +162,23 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
       {/* Header */}
       <div className="max-w-xl mx-auto w-full flex items-center justify-between px-4 sm:px-6 pt-5 pb-3">
         <button
+          type="button"
           onClick={handleBack}
           className="flex items-center space-x-2 text-xs font-semibold text-neutral-400 hover:text-white transition py-2"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back</span>
         </button>
-        <span className="flex items-center gap-2 text-base font-semibold tracking-tight text-white"><BrandMark className="h-7 w-7" />GeoGuard</span>
+        <span className="flex items-center gap-2 text-base font-semibold tracking-tight text-white">
+          <BrandMark className="h-7 w-7" />GeoGuard
+        </span>
       </div>
 
       {/* Content */}
       <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 pb-8">
         <div className="max-w-md w-full mx-auto space-y-6">
 
-          {/* ── Step 1: Role Selection ── */}
+          {/* Step 1: Role Selection */}
           {step === 1 && (
             <>
               <div>
@@ -228,6 +231,19 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                 <span>Continue</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
+
+              <div className="text-center">
+                <p className="text-xs text-neutral-400">
+                  Already have an account?{' '}
+                  <button
+                    type="button"
+                    onClick={onGoToLogin}
+                    className="text-white font-bold underline underline-offset-4 ml-1"
+                  >
+                    Sign in
+                  </button>
+                </p>
+              </div>
             </>
           )}
 
@@ -242,12 +258,12 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                 onClick={onGoToLogin}
                 className="w-full bg-lime-300 hover:bg-lime-200 text-black font-bold text-sm py-3 rounded-[4px] transition"
               >
-                Go to log in
+                Go to sign in
               </button>
             </div>
           )}
 
-          {/* ── Step 2: Details Form ── */}
+          {/* Step 2: Details Form */}
           {step === 2 && !pendingMessage && (
             <>
               <div>
@@ -269,10 +285,17 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 {isMember && (
                   <div className="rounded-[4px] border px-3 py-2.5 text-[12px] leading-snug" style={{ borderColor: '#cfe0f8', background: '#f1f6fd', color: '#134a9e' }}>
-                    You will get the <b>Basic user</b> role (campus by day and the canteen). If the college gave you a username and
-                    password, use <b>Log in</b> instead: that account already has your role (student, faculty, staff…).
+                    You will get the <b>Basic user</b> role with starter access. Your organisation administrator
+                    can assign a more specific access role later.
                   </div>
                 )}
+
+                <OrganisationSelector
+                  organisationName={organisationName}
+                  setOrganisationName={setOrganisationName}
+                  organisationId={organisationId}
+                  setOrganisationId={setOrganisationId}
+                />
 
                 {/* Full Name */}
                 <div>
@@ -282,27 +305,12 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                   <input
                     type="text"
                     required={isMember}
-                    placeholder="e.g. Amogh S Patil"
+                    placeholder="e.g. Priya Nair"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
                   />
                 </div>
-
-                {isMember && (
-                  <div>
-                    <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
-                      ID / USN / badge number
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 2SD23CS011 (leave empty to get one)"
-                      value={memberId}
-                      onChange={(e) => setMemberId(e.target.value)}
-                      className="w-full bg-neutral-900 border border-neutral-800 text-white font-mono rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
-                    />
-                  </div>
-                )}
 
                 {/* Username */}
                 <div>
@@ -312,7 +320,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                   <input
                     type="text"
                     required
-                    placeholder={isMember ? "e.g. amogh.patil" : "e.g. driver_amogh"}
+                    placeholder={isMember ? 'e.g. priya.nair' : 'e.g. driver_ravi'}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
@@ -320,42 +328,46 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                 </div>
 
                 {/* Email */}
-                {!isMember && (<div>
-                  <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
-                  />
-                </div>)}
+                {!isMember && (
+                  <div>
+                    <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
+                    />
+                  </div>
+                )}
 
                 {/* Phone Number */}
-                {!isMember && (<div>
-                  <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
-                    Phone Number *
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    inputMode="tel"
-                    autoComplete="tel"
-                    minLength={7}
-                    maxLength={20}
-                    placeholder="+91 98765 43210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
-                  />
-                </div>)}
+                {!isMember && (
+                  <div>
+                    <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
+                      Phone Number *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      inputMode="tel"
+                      autoComplete="tel"
+                      minLength={7}
+                      maxLength={20}
+                      placeholder="+91 98765 43210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
+                    />
+                  </div>
+                )}
 
                 {/* Optional Location Capture */}
                 <div>
                   <label className="text-xs font-bold text-neutral-400 block mb-1.5 uppercase tracking-wider">
-                    Location (GPS on by default)
+                    Initial GPS Position (optional)
                   </label>
                   <button
                     type="button"
@@ -383,14 +395,14 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                             ? 'Location Captured'
                             : locationStatus === 'loading'
                             ? 'Acquiring GPS fix...'
-                            : 'Share My Current Location'}
+                            : 'Share Current Location'}
                         </p>
                         <p className="text-[10px] opacity-70 mt-0.5">
                           {locationStatus === 'success' && capturedLocation
                             ? `${capturedLocation.lat.toFixed(5)}, ${capturedLocation.lng.toFixed(5)} (±${capturedLocation.accuracy?.toFixed(0)}m)`
                             : locationStatus === 'error'
                             ? locationError
-                            : 'Your browser asks permission once. After sign-in the field tracker shares your location while it is open.'}
+                            : 'Optional: share your starting coordinates for proximity checks.'}
                         </p>
                       </div>
                     </div>
@@ -458,10 +470,11 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                 <p className="text-xs text-neutral-400">
                   Already have an account?{' '}
                   <button
+                    type="button"
                     onClick={onGoToLogin}
                     className="text-white font-bold underline underline-offset-4 ml-1"
                   >
-                    Log in
+                    Sign in
                   </button>
                 </p>
               </div>
@@ -472,8 +485,8 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
       </div>
 
       {/* Footer */}
-      <div className="text-center text-[11px] text-neutral-600 py-3">
-        SDMCET Dharwad • CSE Major Project
+      <div className="text-center text-[11px] text-neutral-500 py-3">
+        GeoGuard · Road-Network-Aware GPS Geofencing System
       </div>
     </div>
   );

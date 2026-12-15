@@ -1,4 +1,4 @@
-"""Load the SDMCET campus demo on a server (used by the container on start).
+"""Load universal demo data on a server (used by the container on start).
 
 Passwords come from the environment so a public deployment never uses the
 well-known demo passwords:
@@ -13,27 +13,30 @@ from tracking.views import seed_demo_data
 
 
 def add_missing_demo_parts():
-    """On a database that already has data, add demo parts introduced later
-    (project team, Gandhinagar layout) without changing anything that exists."""
+    """On a database that already has data, add residential demo parts if missing."""
     from tracking.access import ensure_builtins
-    from tracking.access_demo import GANDHINAGAR_NAME, TEAM, _seed_people, seed_gandhinagar
+    from tracking.access_demo import (
+        RESIDENTIAL_LAYOUT_NAME, RESIDENT_VEHICLES, RESIDENTIAL_ZONES, RESIDENTS, seed_residential,
+    )
     from tracking.models import AccessRole, RestrictedZone
 
     ensure_builtins()
     roles = {r.code: r for r in AccessRole.objects.all()}
     added = []
-    team = [row for row in TEAM if not Vehicle.objects.filter(vehicle_number=row[0]).exists()]
-    if team:
-        _seed_people(team, roles)
-        added.append(f'{len(team)} team record(s)')
-    if not RestrictedZone.objects.filter(name=GANDHINAGAR_NAME).exists():
-        seed_gandhinagar(roles)
-        added.append('Gandhinagar residential layout')
+    required_zone_names = [RESIDENTIAL_LAYOUT_NAME] + [zone[0] for zone in RESIDENTIAL_ZONES]
+    required_tracking_ids = [person[0] for person in RESIDENTS]
+    required_tracking_ids.extend(vehicle[0] for vehicle in RESIDENT_VEHICLES)
+    if (
+        any(not RestrictedZone.objects.filter(name=name).exists() for name in required_zone_names)
+        or any(not Vehicle.objects.filter(vehicle_number=number).exists() for number in required_tracking_ids)
+    ):
+        seed_residential(roles)
+        added.append('Residential Community Demo')
     return added
 
 
 class Command(BaseCommand):
-    help = 'Load the college demo (zones, people, vehicles, access rules, demo accounts).'
+    help = 'Load universal demo data (zones, people, vehicles, access rules, organisations, demo accounts).'
 
     def add_arguments(self, parser):
         parser.add_argument('--if-empty', action='store_true', help='Skip if people are already registered.')
@@ -49,4 +52,4 @@ class Command(BaseCommand):
             raise CommandError('Set GEOGUARD_DEMO_ADMIN_PASSWORD, GEOGUARD_DEMO_SECURITY_PASSWORD and '
                                'GEOGUARD_DEMO_DRIVER_PASSWORD before loading the demo on a public server.')
         seed_demo_data({k: v for k, v in passwords.items() if v})
-        self.stdout.write(self.style.SUCCESS('College demo loaded.'))
+        self.stdout.write(self.style.SUCCESS('Demo data loaded.'))

@@ -164,7 +164,7 @@ class GitHubBackupTests(SimpleTestCase):
     def test_round_trip_through_release_assets(self):
         gh = FakeGitHub()
         store = backup.GitHubStore('me/data', 'token', 'geoguard-db-backup', session=gh)
-        make_db(self.db, ['credential for STU-1021'])
+        make_db(self.db, ['credential for MEM-1021'])
         backup.backup_now(store, self.db, keep=3)
         make_db(self.db, ['new zone'])
         backup.backup_now(store, self.db, keep=3)
@@ -172,7 +172,7 @@ class GitHubBackupTests(SimpleTestCase):
         self.db.unlink()
         Path(str(self.db) + '-wal').unlink(missing_ok=True)
         backup.restore_if_needed(store, self.db)
-        self.assertEqual(read_rows(self.db), ['credential for STU-1021', 'new zone'])
+        self.assertEqual(read_rows(self.db), ['credential for MEM-1021', 'new zone'])
 
     def test_public_repository_is_refused(self):
         store = backup.GitHubStore('me/data', 'token', 'geoguard-db-backup', session=FakeGitHub(private=False))

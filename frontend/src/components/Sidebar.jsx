@@ -5,8 +5,8 @@ import {
   KeyRound,
   Map as MapIcon,
   MapPin,
-  Navigation,
   Settings,
+  Shield,
   Users,
 } from 'lucide-react';
 import BrandMark from './BrandMark';
@@ -28,14 +28,9 @@ export const NAV_SECTIONS = [
     ],
   },
   {
-    title: 'Communication',
+    title: 'My Access',
     items: [
-    ],
-  },
-  {
-    title: 'Field',
-    items: [
-      { id: 'driver', label: 'Field tracker', icon: Navigation },
+      { id: 'portal', label: 'My Geofence Portal', icon: Shield, driverOnly: true },
     ],
   },
   {
@@ -51,13 +46,26 @@ export function allowedNav(role) {
   return NAV_SECTIONS
     .map(section => ({
       ...section,
-      items: section.items.filter(item => (item.admin ? role === 'ADMIN' : item.staff ? isStaff : true)),
+      items: section.items.filter(item => {
+        if (item.admin) return role === 'ADMIN';
+        if (item.staff) return isStaff;
+        if (item.driverOnly) return !isStaff;
+        return true;
+      }),
     }))
     .filter(section => section.items.length > 0);
 }
 
-export default function Sidebar({ role, activeTab, setActiveTab, activeIncidents = 0, siteName = '' }) {
+export default function Sidebar({
+  role,
+  activeTab,
+  setActiveTab,
+  activeIncidents = 0,
+  siteName = '',
+  organisationName = '',
+}) {
   const sections = allowedNav(role);
+  const orgLabel = organisationName || siteName || 'GeoGuard Organization';
   return (
     <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col bg-[#0f1f3a] text-[#c9d3e3] lg:flex">
       <div className="flex h-14 items-center gap-2.5 border-b border-[#1c2f52] px-4">
@@ -100,10 +108,10 @@ export default function Sidebar({ role, activeTab, setActiveTab, activeIncidents
 
       <div className="border-t border-[#1c2f52] px-4 py-3">
         <div className="flex items-center gap-2 text-[11px] text-[#8fa3c4]">
-          <Building2 className="h-3.5 w-3.5" />
-          <span className="truncate" title={siteName}>{siteName || 'Site not configured'}</span>
+          <Building2 className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate" title={orgLabel}>{orgLabel}</span>
         </div>
-        <p className="mt-1 text-[10px] text-[#5d7397]">SDMCET · Dept. of CSE · v2.0</p>
+        <p className="mt-1 text-[10px] text-[#5d7397]">Road-Network Geofencing · v2.0</p>
       </div>
     </aside>
   );

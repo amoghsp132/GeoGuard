@@ -1,18 +1,17 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Bell,
+  Building2,
   Car,
   FileText,
+  KeyRound,
   LogOut,
   Map as MapIcon,
   MapPin,
-  Navigation,
-  Radio,
   Search,
   Settings,
   Shield,
   UserCheck,
-  KeyRound,
   Users,
 } from 'lucide-react';
 import BrandMark from './BrandMark';
@@ -23,7 +22,7 @@ const TABS = [
   { id: 'zones', label: 'Zones', icon: MapPin, staff: true },
   { id: 'access', label: 'Access control', icon: KeyRound, staff: true },
   { id: 'registry', label: 'People & vehicles', icon: Users, staff: true },
-  { id: 'driver', label: 'Field tracker', icon: Navigation },
+  { id: 'portal', label: 'My Geofence Portal', icon: Shield, driverOnly: true },
   { id: 'admin', label: 'Users & audit', icon: Settings, admin: true },
 ];
 
@@ -41,7 +40,6 @@ export default function Header({
   zones = [],
   onSearchSelect,
   onLogout,
-  onUserUpdated,
   siteName = '',
 }) {
   const [query, setQuery] = useState('');
@@ -51,8 +49,14 @@ export default function Header({
   const role = currentUser?.role;
   const isStaff = role === 'ADMIN' || role === 'SECURITY';
   const activeIncidents = stats?.active_violations ?? 0;
+  const orgLabel = currentUser?.organisation_name || siteName || 'GeoGuard';
 
-  const tabs = TABS.filter(t => (t.admin ? role === 'ADMIN' : t.staff ? isStaff : true));
+  const tabs = TABS.filter(t => {
+    if (t.admin) return role === 'ADMIN';
+    if (t.staff) return isStaff;
+    if (t.driverOnly) return !isStaff;
+    return true;
+  });
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -74,42 +78,20 @@ export default function Header({
     if (onSearchSelect) onSearchSelect(result);
   };
 
-
   const RoleIcon = role === 'ADMIN' ? UserCheck : role === 'DRIVER' ? Car : Shield;
 
   return (
     <header className="sticky top-0 z-[1100] border-b border-neutral-800 bg-neutral-950">
       <div className="flex h-14 items-center gap-3 px-3 sm:px-5">
         <div className="hidden min-w-0 lg:block">
-          <p className="text-[10.5px] uppercase tracking-[0.08em] text-neutral-500">{siteName || 'GeoGuard'}</p>
+          <p className="truncate text-[10.5px] uppercase tracking-[0.08em] text-neutral-500">{orgLabel}</p>
           <h1 className="truncate text-[15px] font-semibold text-white">{TABS.find(t => t.id === activeTab)?.label || ''}</h1>
         </div>
-        <button type="button" onClick={() => setActiveTab(isStaff ? 'security' : 'driver')}
+        <button type="button" onClick={() => setActiveTab(isStaff ? 'security' : 'portal')}
           className="flex shrink-0 items-center gap-2 rounded-lg pr-2 lg:hidden" aria-label="GeoGuard home">
           <BrandMark className="h-7 w-7" />
           <span className="hidden text-[15px] font-semibold tracking-tight text-white sm:block">GeoGuard</span>
         </button>
-
-        {/* Tabs (desktop) */}
-        <nav className="hidden" aria-label="Main">
-          {tabs.map(tab => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition ${
-                  active ? 'bg-neutral-800 text-white shadow-[inset_0_0_0_1px_rgba(235,236,238,0.08)]' : 'text-neutral-400 hover:text-white'
-                }`}>
-                <Icon className={`h-3.5 w-3.5 ${active ? 'text-lime-300' : ''}`} />
-                {tab.label}
-                {tab.id === 'audit' && activeIncidents > 0 && (
-                  <span className="ml-0.5 rounded-full bg-red-500 px-1.5 text-[10px] font-bold leading-4 text-[#ffffff] tabular">{activeIncidents}</span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
 
         <div className="ml-auto flex items-center gap-2">
           {/* Search */}
@@ -129,7 +111,7 @@ export default function Header({
               {searchOpen && query && (
                 <div className="gg-panel absolute right-0 top-11 w-80 overflow-hidden p-1.5">
                   {results.length === 0 ? (
-                    <p className="px-3 py-2.5 text-xs text-neutral-400">No person, vehicle or zone matches "{query}".</p>
+                    <p className="px-3 py-2.5 text-xs text-neutral-400">No person, vehicle or zone matches &ldquo;{query}&rdquo;.</p>
                   ) : results.map((r) => (
                     <button key={`${r.type}-${r.item.id}`} type="button" onMouseDown={() => pick(r)}
                       className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-white/[0.05]">
@@ -172,14 +154,23 @@ export default function Header({
               </span>
               <span className="hidden text-left leading-tight sm:block">
                 <span className="block max-w-[120px] truncate text-[12px] font-semibold text-white">{currentUser?.full_name || currentUser?.username}</span>
-                <span className="flex items-center gap-1 text-[10px] text-neutral-400"><RoleIcon className="h-2.5 w-2.5" />{{ ADMIN: 'Administrator', SECURITY: 'Security operator', DRIVER: 'Field user' }[role] || role}</span>
+                <span className="flex items-center gap-1 text-[10px] text-neutral-400"><RoleIcon className="h-2.5 w-2.5" />{{ ADMIN: 'Administrator', SECURITY: 'Security operator', DRIVER: 'Member / Driver' }[role] || role}</span>
               </span>
             </button>
             {menuOpen && (
               <div className="gg-panel absolute right-0 top-11 w-64 p-1.5" onMouseLeave={() => setMenuOpen(false)}>
-                <div className="px-3 py-2">
+                <div className="px-3 py-2 border-b border-neutral-800 mb-1">
                   <p className="text-xs font-semibold text-white">{currentUser?.full_name || currentUser?.username}</p>
-                  <p className="text-[11px] text-neutral-400">@{currentUser?.username} · {currentUser?.phone || 'no phone'}</p>
+                  <p className="text-[11px] text-neutral-400">@{currentUser?.username}{currentUser?.phone ? ` · ${currentUser.phone}` : ''}</p>
+                  {currentUser?.organisation_name && (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] text-neutral-300">
+                      <Building2 className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{currentUser.organisation_name}</span>
+                    </p>
+                  )}
+                  {currentUser?.organisation_id && (
+                    <p className="text-[10.5px] font-mono text-neutral-400">Organisation ID: {currentUser.organisation_id}</p>
+                  )}
                 </div>
                 <button type="button" onClick={onLogout}
                   className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs text-neutral-200 hover:bg-white/[0.05]">

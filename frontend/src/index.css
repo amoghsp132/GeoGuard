@@ -2,8 +2,8 @@
 @import "leaflet/dist/leaflet.css";
 
 /*
- * GeoGuard design system — enterprise light theme
- * Navy sidebar, white cards on a light grey canvas, one corporate-blue
+ * GeoGuard design system — operations light theme
+ * Navy sidebar, white cards on a light grey canvas, one blue
  * accent and semantic red/amber/green for alert states.
  */
 @theme {
@@ -11,7 +11,7 @@
   --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 
   /*
-   * Enterprise light theme. Components were written for a dark surface, so the
+   * Light theme. Components were written for a dark surface, so the
    * scales are inverted here: "black" is the page, "white" is ink, neutral-900/950
    * are card surfaces and neutral-100..400 are text tones.
    */
@@ -42,7 +42,7 @@
   --color-slate-900: #f7f9fb;
   --color-slate-950: #ffffff;
 
-  /* primary (corporate blue) — used where the dark theme used lime */
+  /* primary blue — used where the dark theme used lime */
   --color-lime-50: #0c2a5c;
   --color-lime-100: #123a7a;
   --color-lime-200: #134a9e;

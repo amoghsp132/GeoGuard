@@ -63,7 +63,7 @@ Free-plan behaviour:
 - The service sleeps after 15 minutes without visitors; the first visit after
   that takes about a minute. Open the link a minute before you show it.
 - Without the GitHub backup (or `DATABASE_URL`) the disk is wiped: the
-  college demo is reloaded on every start and earlier changes disappear.
+  demonstration data is reloaded on every start and earlier changes disappear.
 
 ## B. Temporary link from your laptop (Cloudflare quick tunnel)
 

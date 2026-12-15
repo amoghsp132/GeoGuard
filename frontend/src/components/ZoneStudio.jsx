@@ -235,7 +235,7 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Campus Restricted Area"
+                  placeholder="e.g. Restricted perimeter"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-white"

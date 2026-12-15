@@ -36,10 +36,10 @@ class SeededTestCase(TestCase):
         login(self.security, 'security', 'security123')
         self.driver = APIClient()
         login(self.driver, 'driver', 'driver123')
-        self.campus = RestrictedZone.objects.get(name='Campus Restricted Area')
+        self.perimeter = RestrictedZone.objects.get(name='Main Facility Perimeter')
 
 
-class CampusDemoTests(SeededTestCase):
+class PerimeterDemoTests(SeededTestCase):
     def test_location_ping_route_reaches_input_validation(self):
         response = self.security.post('/api/vehicles/location/', {}, format='json')
         self.assertEqual(response.status_code, 400)
@@ -51,38 +51,38 @@ class CampusDemoTests(SeededTestCase):
 
     def test_location_ping_rejects_out_of_range_coordinates(self):
         response = self.security.post('/api/vehicles/location/', {
-            'vehicle_number': 'STU-1021', 'latitude': 95, 'longitude': 75}, format='json')
+            'vehicle_number': 'EMP-1021', 'latitude': 95, 'longitude': 75}, format='json')
         self.assertEqual(response.status_code, 400)
 
     def test_driver_can_only_report_assigned_vehicle(self):
         with patch('tracking.services.query_osrm_road_distance', return_value=(900.0, 90.0, [], False)):
             own = self.driver.post('/api/vehicles/location/', {
-                'vehicle_number': 'STU-1021', 'latitude': 15.46, 'longitude': 74.99}, format='json')
+                'vehicle_number': 'EMP-1021', 'latitude': 15.46, 'longitude': 74.99}, format='json')
             other = self.driver.post('/api/vehicles/location/', {
                 'vehicle_number': 'KA-25-MB-4412', 'latitude': 15.46, 'longitude': 74.99}, format='json')
         self.assertEqual(own.status_code, 200)
         self.assertEqual(other.status_code, 403)
 
-    def test_seeded_campus_geofence_uses_mapped_outline(self):
-        self.campus.coordinates = [
+    def test_seeded_perimeter_geofence_uses_mapped_outline(self):
+        self.perimeter.coordinates = [
             [15.4525, 75.0135], [15.4525, 75.0190], [15.4475, 75.0190], [15.4475, 75.0135], [15.4525, 75.0135]
         ]
-        self.campus.save(update_fields=['coordinates'])
+        self.perimeter.save(update_fields=['coordinates'])
         self.assertEqual(self.anon.post('/api/seed-demo-data/', {}, format='json').status_code, 200)
-        self.campus.refresh_from_db()
+        self.perimeter.refresh_from_db()
         route = next(r for r in self.security.get('/api/simulation/routes/').json()
-                     if r['id'] == 'campus_boundary_breach')
-        self.assertGreaterEqual(len(self.campus.coordinates), 20)
-        self.assertEqual(self.campus.coordinates[0], self.campus.coordinates[-1])
-        inside = [is_point_inside_polygon(w['lat'], w['lng'], self.campus.coordinates) for w in route['waypoints']]
+                     if r['id'] == 'restricted_perimeter_breach')
+        self.assertGreaterEqual(len(self.perimeter.coordinates), 20)
+        self.assertEqual(self.perimeter.coordinates[0], self.perimeter.coordinates[-1])
+        inside = [is_point_inside_polygon(w['lat'], w['lng'], self.perimeter.coordinates) for w in route['waypoints']]
         first_in = inside.index(True)
         self.assertGreaterEqual(first_in, 5)                 # approaches along the road first
         self.assertFalse(any(inside[:first_in]))
         self.assertTrue(all(inside[first_in:]))
 
-    def test_campus_demo_warns_then_notifies_on_breach(self):
+    def test_perimeter_demo_warns_then_notifies_on_breach(self):
         route = next(r for r in self.security.get('/api/simulation/routes/').json()
-                     if r['id'] == 'campus_boundary_breach')
+                     if r['id'] == 'restricted_perimeter_breach')
         statuses, notifications = [], []
 
         def capture_group_send(_send):
@@ -164,7 +164,7 @@ class AuthTests(SeededTestCase):
         self.assertEqual(self.anon.get('/api/admin/users/').status_code, 401)
         # Drivers only see their own vehicle.
         numbers = [v['vehicle_number'] for v in self.driver.get('/api/vehicles/').json()]
-        self.assertEqual(numbers, ['STU-1021'])
+        self.assertEqual(numbers, ['EMP-1021'])
 
     def test_violations_cannot_be_created_or_deleted_via_api(self):
         self.assertEqual(self.security.post('/api/violations/', {}, format='json').status_code, 405)
@@ -216,6 +216,27 @@ class RegistrationTests(TestCase):
         profile = User.objects.get(username='registered_driver').profile
         self.assertEqual(profile.phone, '+91 98765 43210')
         self.assertEqual(profile.last_known_latitude, 15.45)
+
+    def test_driver_registration_requires_an_unassigned_tracking_id(self):
+        from .models import Vehicle
+
+        payload = {
+            'password': STRONG_PASSWORD,
+            'full_name': 'Registered Driver',
+            'phone': '+91 98765 43210',
+            'role': 'DRIVER',
+        }
+        missing = self.client.post('/api/auth/register/', {
+            **payload, 'username': 'driver_without_id',
+        }, format='json')
+        self.assertEqual(missing.status_code, 400)
+
+        Vehicle.objects.create(vehicle_number='KA-25-AB-1234', driver_name='Existing Driver')
+        duplicate = self.client.post('/api/auth/register/', {
+            **payload, 'username': 'driver_with_duplicate_id', 'vehicle_number': 'KA-25-AB-1234',
+        }, format='json')
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertFalse(User.objects.filter(username='driver_with_duplicate_id').exists())
 
     def test_staff_registration_requires_admin_approval(self):
         response = self.client.post('/api/auth/register/', {

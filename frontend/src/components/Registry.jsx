@@ -75,7 +75,7 @@ function SubjectForm({ roles, subject, onClose, onSaved }) {
           </div>
           <div><label className="ent-label" htmlFor="s-id">{isPerson ? 'ID / badge number' : 'Registration number'}</label>
             <input id="s-id" className="ent-input w-full" required value={form.vehicle_number} onChange={set('vehicle_number')}
-              placeholder={isPerson ? 'STU-1042' : 'KA-25-AB-1234'} disabled={Boolean(subject)} /></div>
+              placeholder={isPerson ? 'MEM-1042' : 'KA-25-AB-1234'} disabled={Boolean(subject)} /></div>
           <div><label className="ent-label" htmlFor="s-name">{isPerson ? 'Full name' : 'Driver / owner'}</label>
             <input id="s-name" className="ent-input w-full" required value={form.driver_name} onChange={set('driver_name')} /></div>
           <div><label className="ent-label" htmlFor="s-role">Access role</label>

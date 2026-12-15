@@ -101,12 +101,14 @@ export async function apiFetch(path, { method = 'GET', body, auth = true, signal
 
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
-export async function loginUser(username, password, latitude, longitude) {
+export async function loginUser(username, password, latitude, longitude, extra = {}) {
   const payload = { username, password };
   if (latitude != null && longitude != null) {
     payload.latitude = latitude;
     payload.longitude = longitude;
   }
+  if (extra?.organisation_name) payload.organisation_name = extra.organisation_name;
+  if (extra?.organisation_id) payload.organisation_id = extra.organisation_id;
   const data = await apiFetch('/auth/login/', { method: 'POST', body: payload, auth: false });
   setSession(data.token, data.user);
   return data;
@@ -284,4 +286,7 @@ export const checkSubjectAccess = (subject) => apiFetch(`/access/check/?subject=
 export const createSubject = (data) => apiFetch('/vehicles/', { method: 'POST', body: data });
 export const updateSubject = (id, data) => apiFetch(`/vehicles/${id}/`, { method: 'PATCH', body: data });
 export const deleteSubject = (id) => apiFetch(`/vehicles/${id}/`, { method: 'DELETE' });
-export const fetchPublicAccessRoles = () => apiFetch('/public/access-roles/');
+export const fetchPublicAccessRoles = () => apiFetch('/public/access-roles/', { auth: false });
+export const fetchPublicOrganisations = (q = '') =>
+  apiFetch(`/public/organisations/${q ? `?q=${encodeURIComponent(q)}` : ''}`, { auth: false });
+export const fetchMyPermissions = () => apiFetch('/access/my-permissions/');

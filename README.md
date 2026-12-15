@@ -11,13 +11,13 @@ restricted-area vehicle warning and violation detection.
   road (OSRM) for vehicles and walking distance for people.
 - Entering one raises a **violation** on the live security dashboard within
   milliseconds and records an incident with the role and the reason.
-- Works for campuses (SDMCET demo) and residential layouts (Gandhinagar demo) in
-  the same deployment.
+- Works across operational facilities and residential communities with
+  organisation-aware accounts and role-based access.
 
 ## 1. Architecture
 
 ```
- Phones / field tracker ──GPS──►  Django REST API  ──►  Access decision (role × zone × time)
+ Individual portal ──GPS──►  Django REST API  ──►  Access decision (role × zone × time)
                                        │                       │
                                        │               Point-in-polygon (Shapely)
                                        │               Road distance + ETA (OSRM)
@@ -26,7 +26,7 @@ restricted-area vehicle warning and violation detection.
                                        │
                          Channels WebSockets (Daphne)
                            │                    │
-                 Security dashboard       Field tracker warnings
+                 Security dashboard       Individual warnings
 ```
 
 - **Backend**: Django, Django REST framework, Channels, Daphne, Shapely, OSRM.
@@ -39,7 +39,7 @@ restricted-area vehicle warning and violation detection.
 | Screen | What it does |
 |---|---|
 | Live Map | Zones, live people and vehicles, status badges, incident queue, sound |
-| Field Tracker | Phone GPS (on by default), distance and ETA to the nearest barred zone by road and straight line, route simulator |
+| Individual Portal | Optional phone GPS, access permissions, road-distance warnings and violation status |
 | Zone Studio | Draw and edit polygons, area type, severity, warning distance |
 | Access Control | Site profile, role sets, area types, the role × zone access matrix |
 | People & Vehicles | Registry with each record's role, unit and current access |
@@ -64,14 +64,12 @@ Test accounts are in `cred.txt` (never use them on a public deployment).
 
 ## 4. Demo data
 
-- **SDMCET campus, Dharwad**: campus perimeter plus examination cell, server
-  room, hostel, library, administrative office, CSE laboratory and canteen.
-- **Gandhinagar residential layout, Dharwad**: layout perimeter plus water tank
-  and pump house, transformer yard, clubhouse and gym, children's park and the
-  society office.
-- Project team and guide as people records, residents, staff, visitors and
-  vehicles with roles; three vehicle routes, three walking routes on campus and
-  one walking route in Gandhinagar.
+- **Enterprise operations demo**: a restricted perimeter with operations,
+  server, logistics, administration and common areas.
+- **Residential community demo**: a perimeter with utility, amenity, park and
+  administration zones.
+- Example members, visitors, contractors, security personnel and vehicles with
+  role-specific permissions; sample road and walking routes.
 
 ## 5. Deploy
 
@@ -107,8 +105,8 @@ All endpoints except login, sign-up and health need
 | `/api/auth/login/`, `/api/auth/register/` | POST | public | Sign in (returns token) / sign up (Basic user) |
 | `/api/auth/logout/`, `/api/auth/me/` | POST / GET, PATCH | any | Sign out; own profile, password |
 | `/api/zones/` | GET, POST, PATCH, DELETE | read: any; write: staff | Restricted zone polygons |
-| `/api/vehicles/` | GET | any (field users: own) | People and vehicles, live status |
-| `/api/vehicles/location/` | POST | any (field users: own) | GPS ping → access decision, warning/violation |
+| `/api/vehicles/` | GET | any (individual users: own) | People and vehicles, live status |
+| `/api/vehicles/location/` | POST | any (individual users: own) | GPS ping → access decision, warning/violation |
 | `/api/violations/` | GET, PATCH | staff | Incident log, acknowledge/resolve |
 | `/api/access/matrix/`, `/api/access/check/` | GET, PUT / GET | admin / staff | Access matrix; one record's access now |
 | `/api/access/roles/`, `/api/access/area-types/`, `/api/access/site/` | CRUD | admin | Role sets, area types, site profile |
@@ -116,7 +114,7 @@ All endpoints except login, sign-up and health need
 | `/api/simulation/routes/` | GET | any | Demo routes |
 | `/api/admin/users/`, `/api/admin/audit-logs/` | | admin | Credentials and audit |
 | `ws://…/ws/security/?token=` | WS | staff | Live updates |
-| `ws://…/ws/driver/<record>/?token=` | WS | field user (own) / staff | Field tracker warnings |
+| `ws://…/ws/driver/<record>/?token=` | WS | individual user (own) / staff | Individual geofence warnings |
 
 ## 8. Safety note
 

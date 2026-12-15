@@ -3,17 +3,34 @@ from django.contrib.auth.models import User
 from django.utils import timezone
 
 
+class Organisation(models.Model):
+    """Any organisation using GeoGuard (enterprise, residential society, facility, etc.)."""
+    name = models.CharField(max_length=150, unique=True)
+    org_type = models.CharField(max_length=40, blank=True, default='GENERAL')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
 class UserProfile(models.Model):
     ROLE_CHOICES = [
         ('ADMIN', 'System Administrator'),
         ('SECURITY', 'Security Personnel'),
-        ('DRIVER', 'Tracked User / Driver'),
+        ('DRIVER', 'Member / Vehicle Driver'),
     ]
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='SECURITY')
     phone = models.CharField(max_length=20, blank=True, default='')
     assigned_vehicle_number = models.CharField(max_length=30, blank=True, default='')
+    organisation = models.ForeignKey(Organisation, on_delete=models.SET_NULL, null=True, blank=True, related_name='members')
+    organisation_name = models.CharField(max_length=150, blank=True, default='')
+    org_identifier = models.CharField(max_length=60, blank=True, default='',
+                                      help_text='Optional organisation-issued ID (e.g. employee, resident, or badge ID)')
 
     # Location captured at registration/login
     last_known_latitude = models.FloatField(null=True, blank=True)
@@ -52,7 +69,7 @@ class RestrictedZone(models.Model):
         ('CANTONMENT', 'Cantonment / Military Zone'),
         ('DISASTER_AREA', 'Disaster Hit Area'),
         ('VIP_CORRIDOR', 'VIP Movement Corridor'),
-        ('CAMPUS_RESTRICTED', 'Campus Restricted Zone'),
+        ('RESTRICTED_PERIMETER', 'Restricted Perimeter'),
         ('GENERAL', 'General Restricted Zone'),
     ]
 
@@ -130,7 +147,7 @@ class Vehicle(models.Model):
     access_role = models.ForeignKey('AccessRole', on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name='subjects')
     organisation_unit = models.CharField(max_length=100, blank=True, default='',
-                                         help_text='Department, flat/tower or company')
+                                         help_text='Department, unit, building, or residence')
     
     current_latitude = models.FloatField(null=True, blank=True)
     current_longitude = models.FloatField(null=True, blank=True)
@@ -238,23 +255,23 @@ class AuthToken(models.Model):
 # ---------------------------------------------------------------------------
 
 ROLE_SET_CHOICES = [
-    ('COMMON', 'All sites'),
-    ('CAMPUS', 'Campus'),
-    ('RESIDENTIAL', 'Residential'),
+    ('COMMON', 'All organisations'),
+    ('ENTERPRISE', 'Enterprise & industrial'),
+    ('RESIDENTIAL', 'Residential community'),
     ('CUSTOM', 'Custom'),
 ]
 
 
 class SiteSettings(models.Model):
-    """Single row: which kind of site this deployment protects."""
+    """Single row: default organisation profile and active role sets."""
     SITE_TYPE_CHOICES = [
-        ('CAMPUS', 'Campus / institution'),
-        ('RESIDENTIAL', 'Residential community'),
-        ('MIXED', 'Campus and residential'),
+        ('UNIVERSAL', 'All organisations (universal)'),
+        ('ENTERPRISE', 'Enterprise / corporate & industrial'),
+        ('RESIDENTIAL', 'Residential community / society'),
         ('CUSTOM', 'Custom roles only'),
     ]
-    site_name = models.CharField(max_length=150, default='SDM College of Engineering and Technology')
-    site_type = models.CharField(max_length=20, choices=SITE_TYPE_CHOICES, default='CAMPUS')
+    site_name = models.CharField(max_length=150, default='GeoGuard Organization')
+    site_type = models.CharField(max_length=20, choices=SITE_TYPE_CHOICES, default='UNIVERSAL')
     deny_by_default = models.BooleanField(
         default=True, help_text='A zone with no rule for a role is closed to that role.')
     updated_at = models.DateTimeField(auto_now=True)
@@ -266,9 +283,11 @@ class SiteSettings(models.Model):
 
     def active_role_sets(self):
         sets = {'COMMON', 'CUSTOM'}
-        if self.site_type in ('CAMPUS', 'MIXED'):
-            sets.add('CAMPUS')
-        if self.site_type in ('RESIDENTIAL', 'MIXED'):
+        if self.site_type in ('UNIVERSAL', 'MIXED', 'ALL'):
+            sets.update({'ENTERPRISE', 'RESIDENTIAL'})
+        elif self.site_type == 'ENTERPRISE':
+            sets.add('ENTERPRISE')
+        elif self.site_type == 'RESIDENTIAL':
             sets.add('RESIDENTIAL')
         return sets
 
