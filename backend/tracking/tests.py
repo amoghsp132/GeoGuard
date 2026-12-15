@@ -208,7 +208,8 @@ class RegistrationTests(TestCase):
     def test_driver_registration_saves_phone_and_location(self):
         response = self.client.post('/api/auth/register/', {
             'username': 'registered_driver', 'password': STRONG_PASSWORD, 'full_name': 'Registered Driver',
-            'phone': '+91 98765 43210', 'role': 'DRIVER', 'vehicle_number': 'KA-25-AB-1234',
+            'email': 'registered.driver@example.com', 'phone': '+91 98765 43210',
+            'role': 'DRIVER', 'vehicle_number': 'KA-25-AB-1234',
             'latitude': 15.45, 'longitude': 75.01,
         }, format='json')
         self.assertEqual(response.status_code, 201)
@@ -223,6 +224,7 @@ class RegistrationTests(TestCase):
         payload = {
             'password': STRONG_PASSWORD,
             'full_name': 'Registered Driver',
+            'email': 'new.driver@example.com',
             'phone': '+91 98765 43210',
             'role': 'DRIVER',
         }
@@ -240,7 +242,8 @@ class RegistrationTests(TestCase):
 
     def test_staff_registration_requires_admin_approval(self):
         response = self.client.post('/api/auth/register/', {
-            'username': 'wannabe_admin', 'password': STRONG_PASSWORD, 'phone': '+1 202 555 0100', 'role': 'ADMIN',
+            'username': 'wannabe_admin', 'password': STRONG_PASSWORD, 'email': 'admin.candidate@example.com',
+            'phone': '+1 202 555 0100', 'role': 'ADMIN',
         }, format='json')
         self.assertEqual(response.status_code, 201)
         self.assertTrue(response.json()['pending_approval'])
@@ -252,16 +255,25 @@ class RegistrationTests(TestCase):
 
     def test_registration_rejects_weak_password_missing_phone_or_bad_location(self):
         weak = self.client.post('/api/auth/register/', {
-            'username': 'weak', 'password': 'password123', 'phone': '+1 202 555 0100'}, format='json')
+            'username': 'weak', 'password': 'password123', 'email': 'weak@example.com',
+            'phone': '+1 202 555 0100'}, format='json')
         self.assertEqual(weak.status_code, 400)
         missing_phone = self.client.post('/api/auth/register/', {
-            'username': 'no_phone', 'password': STRONG_PASSWORD}, format='json')
+            'username': 'no_phone', 'password': STRONG_PASSWORD, 'email': 'no.phone@example.com'}, format='json')
         self.assertEqual(missing_phone.status_code, 400)
         self.assertIn('phone', missing_phone.json()['error'].lower())
         bad_location = self.client.post('/api/auth/register/', {
-            'username': 'bad_location', 'password': STRONG_PASSWORD, 'phone': '+1 202 555 0100',
+            'username': 'bad_location', 'password': STRONG_PASSWORD, 'email': 'bad.location@example.com',
+            'phone': '+1 202 555 0100',
             'latitude': 91, 'longitude': 75}, format='json')
         self.assertEqual(bad_location.status_code, 400)
+
+    def test_registration_requires_email(self):
+        response = self.client.post('/api/auth/register/', {
+            'username': 'no_email', 'password': STRONG_PASSWORD, 'phone': '+1 202 555 0100',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('email', response.json()['error'].lower())
 
 
 class PublicEndpointTests(SeededTestCase):

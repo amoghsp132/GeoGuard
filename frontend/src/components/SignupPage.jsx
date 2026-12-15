@@ -118,6 +118,11 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
     e.preventDefault();
     setError('');
 
+    if (!email.trim()) {
+      setError('Email address is required.');
+      return;
+    }
+
     const phoneDigits = phone.replace(/\D/g, '');
     if (phoneDigits.length < 7 || phoneDigits.length > 15) {
       setError('Enter a phone number containing 7 to 15 digits.');
@@ -328,20 +333,20 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                 </div>
 
                 {/* Email */}
-                {!isMember && (
-                  <div>
-                    <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
-                      Email
-                    </label>
-                    <input
-                      type="email"
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
-                    />
-                  </div>
-                )}
+                <div>
+                  <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
+                    Email *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
+                  />
+                </div>
 
                 {/* Phone Number */}
                 <div>

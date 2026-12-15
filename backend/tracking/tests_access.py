@@ -207,6 +207,8 @@ class OrganisationAndDemoTests(SeededTestCase):
             'full_name': 'Priya Nair',
             'username': 'priya.nair',
             'password': 'OrgUser#2026x',
+            'email': 'priya.nair@example.com',
+            'phone': '+91 98765 43210',
             'organisation_name': 'Horizon Biotech Labs',
             'organisation_id': 'HBL/EMP/409',
         }, format='json')
@@ -216,16 +218,14 @@ class OrganisationAndDemoTests(SeededTestCase):
         self.assertEqual(user['organisation_id'], 'HBL/EMP/409')
         self.assertTrue(Organisation.objects.filter(name='Horizon Biotech Labs').exists())
 
-        # Login with another new/unlisted org name & org ID is also non-blocking and updates profile
+        # Sign-in takes a single account identifier and does not change organisation data.
         login_res = self.anon.post('/api/auth/login/', {
-            'username': 'priya.nair',
+            'identifier': 'priya.nair@example.com',
             'password': 'OrgUser#2026x',
-            'organisation_name': 'Silverline Residency',
-            'organisation_id': 'FLAT-B-502',
         }, format='json')
         self.assertEqual(login_res.status_code, 200, login_res.content)
-        self.assertEqual(login_res.json()['user']['organisation_name'], 'Silverline Residency')
-        self.assertEqual(login_res.json()['user']['organisation_id'], 'FLAT-B-502')
+        self.assertEqual(login_res.json()['user']['organisation_name'], 'Horizon Biotech Labs')
+        self.assertEqual(login_res.json()['user']['organisation_id'], 'HBL/EMP/409')
 
     def test_residential_layout_and_rules(self):
         layout = RestrictedZone.objects.get(name='Residential Community Demo')
@@ -272,6 +272,7 @@ class MemberAccountTests(SeededTestCase):
         anon = APIClient()
         r = anon.post('/api/auth/register/', {'role': 'MEMBER', 'access_role': 'manager', 'full_name': 'Kiran Rao',
                                               'username': 'kiran.rao', 'password': 'OrgUser#2026x',
+                                              'email': 'kiran.rao@example.com',
                                               'phone': '+91 98765 43210',
                                               'organisation_name': 'Horizon Labs',
                                               'organisation_id': 'HZN-901'}, format='json')
@@ -283,20 +284,36 @@ class MemberAccountTests(SeededTestCase):
         subject = Vehicle.objects.get(vehicle_number=user['assigned_vehicle_number'])
         self.assertEqual(subject.subject_type, 'PERSON')
         self.assertEqual(subject.organisation.name, 'Horizon Labs')
-        login = anon.post('/api/auth/login/', {'username': 'kiran.rao', 'password': 'OrgUser#2026x'}, format='json')
-        self.assertEqual(login.status_code, 200)
+        for identifier in ('kiran.rao@example.com', '919876543210', 'HZN-901'):
+            with self.subTest(identifier=identifier):
+                login = anon.post('/api/auth/login/', {
+                    'identifier': identifier,
+                    'password': 'OrgUser#2026x',
+                }, format='json')
+                self.assertEqual(login.status_code, 200, login.content)
 
     def test_self_signup_requires_phone_number(self):
         response = APIClient().post('/api/auth/register/', {
             'role': 'MEMBER', 'full_name': 'Kiran Rao', 'username': 'kiran.without.phone',
-            'password': 'OrgUser#2026x',
+            'password': 'OrgUser#2026x', 'email': 'kiran.without.phone@example.com',
         }, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('phone', response.json()['error'].lower())
 
+    def test_self_signup_requires_email(self):
+        response = APIClient().post('/api/auth/register/', {
+            'role': 'MEMBER', 'full_name': 'Kiran Rao', 'username': 'kiran.without.email',
+            'password': 'OrgUser#2026x', 'phone': '+91 98765 43210',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('email', response.json()['error'].lower())
+
     def test_self_signup_cannot_claim_an_existing_id(self):
-        r = APIClient().post('/api/auth/register/', {'role': 'MEMBER', 'full_name': 'Not Rahul', 'member_id': 'EMP-1021',
-                                                     'username': 'fake.rahul', 'password': 'OrgUser#2026x'}, format='json')
+        r = APIClient().post('/api/auth/register/', {
+            'role': 'MEMBER', 'full_name': 'Not Rahul', 'member_id': 'EMP-1021',
+            'username': 'fake.rahul', 'password': 'OrgUser#2026x',
+            'email': 'fake.rahul@example.com', 'phone': '+91 98765 43210',
+        }, format='json')
         self.assertEqual(r.status_code, 400)
         self.assertEqual(Vehicle.objects.get(vehicle_number='EMP-1021').driver_name, 'Rahul Patil')
 

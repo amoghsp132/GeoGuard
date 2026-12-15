@@ -7,12 +7,9 @@ import {
 } from 'lucide-react';
 import { loginUser } from '../api';
 import BrandMark from './BrandMark';
-import OrganisationSelector from './OrganisationSelector';
 
 export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, onAuthSuccess }) {
-  const [organisationName, setOrganisationName] = useState('');
-  const [organisationId, setOrganisationId] = useState('');
-  const [username, setUsername] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -23,13 +20,10 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
     setLoading(true);
 
     try {
-      const res = await loginUser(username, password, null, null, {
-        organisation_name: organisationName.trim(),
-        organisation_id: organisationId.trim(),
-      });
+      const res = await loginUser(identifier, password);
       onAuthSuccess(res.user);
     } catch (err) {
-      setError(err.message || 'Invalid credentials. Please verify username and password.');
+      setError(err.message || 'Invalid credentials. Please verify your email, phone number, organisation ID, and password.');
     } finally {
       setLoading(false);
     }
@@ -64,7 +58,7 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
                 Sign in
               </h1>
               <p className="text-sm text-neutral-400 mt-2">
-                Select or enter your organisation and sign in with your credentials.
+                Sign in with your email, phone number, or organisation ID and password.
               </p>
             </div>
 
@@ -83,16 +77,9 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              <OrganisationSelector
-                organisationName={organisationName}
-                setOrganisationName={setOrganisationName}
-                organisationId={organisationId}
-                setOrganisationId={setOrganisationId}
-              />
-
               <div>
                 <label className="text-xs font-bold text-neutral-400 block mb-1.5 uppercase tracking-wider">
-                  Username *
+                  Email, phone, or organisation ID *
                 </label>
                 <input
                   type="text"
@@ -100,9 +87,9 @@ export default function LoginPage({ notice = '', onGoToSignup, onGoToLanding, on
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
-                  placeholder="Enter your username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter email, phone number, or organisation ID"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
                   className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-white transition placeholder:text-neutral-600"
                 />
               </div>

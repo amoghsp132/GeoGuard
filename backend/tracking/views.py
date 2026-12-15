@@ -8,6 +8,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import transaction
+from django.db.models import F, Q, Value
+from django.db.models.functions import Replace
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -69,6 +71,40 @@ def _parse_float(value, name, low, high):
 def _validate_phone(phone):
     digits = re.sub(r'\D', '', phone or '')
     return bool(phone) and bool(PHONE_RE.fullmatch(phone)) and 7 <= len(digits) <= 15
+
+
+def _login_identifier_users(identifier):
+    users = {}
+
+    def add(user):
+        users[user.pk] = user
+
+    if '@' in identifier:
+        for user in User.objects.filter(email__iexact=identifier):
+            add(user)
+
+    digits = re.sub(r'\D', '', identifier)
+    if PHONE_RE.fullmatch(identifier) and 7 <= len(digits) <= 15:
+        normalized_phone = F('phone')
+        for separator in ('+', ' ', '.', '-', '(', ')', '\t', '\n', '\r'):
+            normalized_phone = Replace(normalized_phone, Value(separator), Value(''))
+        profiles = UserProfile.objects.annotate(
+            _phone_digits=normalized_phone,
+        ).filter(_phone_digits=digits).select_related('user')
+        for profile in profiles:
+            add(profile.user)
+
+    profiles = UserProfile.objects.filter(
+        Q(org_identifier__iexact=identifier) | Q(assigned_vehicle_number__iexact=identifier),
+    ).select_related('user')
+    for profile in profiles:
+        add(profile.user)
+
+    # Keep existing accounts usable when their username is their organisation ID.
+    for user in User.objects.filter(username__iexact=identifier):
+        add(user)
+
+    return list(users.values())
 
 
 # ---------------------------------------------------------------------------
@@ -392,11 +428,14 @@ class RegisterAPIView(APIView):
             return error_response('Username must be 3-150 characters: letters, digits and . @ + - _ only.')
         if role not in ('ADMIN', 'SECURITY', 'DRIVER', 'MEMBER'):
             return error_response('Role must be MEMBER, DRIVER, SECURITY or ADMIN.')
-        if email:
-            try:
-                validate_email(email)
-            except DjangoValidationError:
-                return error_response('Enter a valid email address.')
+        if not email:
+            return error_response('A valid email address is required.')
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return error_response('Enter a valid email address.')
+        if User.objects.filter(email__iexact=email).exists():
+            return error_response('Email address already registered.')
         if not _validate_phone(phone):
             return error_response('A valid phone number containing 7 to 15 digits is required.')
         if role == 'DRIVER':
@@ -501,41 +540,46 @@ class LoginAPIView(APIView):
         )
 
     def post(self, request):
-        username = str(request.data.get('username') or '').strip()
+        identifier = str(request.data.get('identifier') or request.data.get('username') or '').strip()
         password = str(request.data.get('password') or '')
 
-        if not username or not password:
-            return error_response('Username and password are required.')
+        if not identifier or not password:
+            return error_response('Email, phone number, organisation ID, and password are required.')
 
-        remaining = lockout_remaining_seconds(username)
+        matches = _login_identifier_users(identifier)
+        candidate = matches[0] if len(matches) == 1 else None
+        digits = re.sub(r'\D', '', identifier)
+        if candidate:
+            lockout_key = candidate.username
+        elif PHONE_RE.fullmatch(identifier) and 7 <= len(digits) <= 15:
+            lockout_key = digits
+        else:
+            lockout_key = identifier.casefold()
+
+        remaining = lockout_remaining_seconds(lockout_key)
         if remaining:
-            self._audit(request, username, False, 'LOCKED_OUT')
+            self._audit(request, identifier, False, 'LOCKED_OUT')
             minutes = max(1, round(remaining / 60))
             return error_response(f'Too many failed attempts. Try again in about {minutes} minute(s).',
                                   status.HTTP_429_TOO_MANY_REQUESTS, retry_after_seconds=remaining)
 
-        user = authenticate(request, username=username, password=password)
+        user = authenticate(request, username=candidate.username, password=password) if candidate else None
         if user is None:
-            existing = User.objects.filter(username__iexact=username).first()
-            if existing is not None and not existing.is_active and existing.check_password(password):
-                self._audit(request, username, False, 'ACCOUNT_INACTIVE')
+            if candidate is not None and not candidate.is_active and candidate.check_password(password):
+                self._audit(request, identifier, False, 'ACCOUNT_INACTIVE')
                 return error_response('This account is waiting for administrator approval or has been disabled.',
                                       status.HTTP_403_FORBIDDEN)
-            locked_until = record_login_failure(username)
-            self._audit(request, username, False, 'INVALID_CREDENTIALS')
+            locked_until = record_login_failure(lockout_key)
+            self._audit(request, identifier, False, 'INVALID_CREDENTIALS')
             if locked_until:
                 return error_response('Too many failed attempts. The account is temporarily locked.',
                                       status.HTTP_429_TOO_MANY_REQUESTS)
-            return error_response('Invalid username or password.', status.HTTP_401_UNAUTHORIZED)
+            return error_response('Invalid email, phone number, organisation ID, or password.',
+                                  status.HTTP_401_UNAUTHORIZED)
 
-        clear_login_failures(username)
+        clear_login_failures(lockout_key)
         self._audit(request, user.username, True)
         profile = ensure_profile(user)
-        assign_organisation(
-            profile,
-            request.data.get('organisation_name', ''),
-            request.data.get('organisation_id', ''),
-        )
 
         login_lat = request.data.get('latitude')
         login_lng = request.data.get('longitude')

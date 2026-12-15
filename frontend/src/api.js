@@ -101,14 +101,12 @@ export async function apiFetch(path, { method = 'GET', body, auth = true, signal
 
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
-export async function loginUser(username, password, latitude, longitude, extra = {}) {
-  const payload = { username, password };
+export async function loginUser(identifier, password, latitude, longitude) {
+  const payload = { identifier, password };
   if (latitude != null && longitude != null) {
     payload.latitude = latitude;
     payload.longitude = longitude;
   }
-  if (extra?.organisation_name) payload.organisation_name = extra.organisation_name;
-  if (extra?.organisation_id) payload.organisation_id = extra.organisation_id;
   const data = await apiFetch('/auth/login/', { method: 'POST', body: payload, auth: false });
   setSession(data.token, data.user);
   return data;
@@ -167,7 +165,6 @@ export const sendLocationPing = (locationData) =>
   apiFetch('/vehicles/location/', { method: 'POST', body: locationData });
 
 export const fetchPresetRoutes = () => apiFetch('/simulation/routes/');
-export const seedDemoData = () => apiFetch('/seed-demo-data/', { method: 'POST' });
 
 export const updateUserLocation = (latitude, longitude) =>
   apiFetch('/user/location/', { method: 'POST', body: { latitude, longitude } });

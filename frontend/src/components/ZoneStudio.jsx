@@ -8,11 +8,9 @@ import {
   MapPin, 
   Check, 
   RotateCcw, 
-  Layers, 
-  AlertTriangle,
-  Sparkles
+  Layers
 } from 'lucide-react';
-import { createZone, deleteZone, seedDemoData, fetchAreaTypes } from '../api';
+import { createZone, deleteZone, fetchAreaTypes } from '../api';
 
 const DHARWAD_CENTER = [15.4286, 75.0150];
 
@@ -112,15 +110,6 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
     }
   };
 
-  const handleReseed = async () => {
-    try {
-      await seedDemoData();
-    } catch (err) {
-      alert(err.message || 'Could not load the demo zones.');
-    }
-    onRefreshZones && onRefreshZones();
-  };
-
   return (
     <div className="space-y-4 font-sans">
       
@@ -136,13 +125,6 @@ export default function ZoneStudio({ zones, onRefreshZones }) {
           </p>
         </div>
 
-        <button
-          onClick={handleReseed}
-          className="bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-white text-xs font-bold px-4 py-2 rounded-full transition flex items-center gap-1.5"
-        >
-          <Sparkles className="w-4 h-4 text-amber-400" />
-          <span>Reload Demo Zones</span>
-        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
