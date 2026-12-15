@@ -23,9 +23,16 @@ if [ "${GEOGUARD_LOAD_DEMO:-0}" = "1" ]; then
   python manage.py load_demo --if-empty
 fi
 
-# Optional showcase seed. On hosts without shell access, newly created credentials
-# are printed once to the service logs and can be retrieved from the host dashboard.
-if [ "${GEOGUARD_LOAD_SHOWCASE:-0}" = "1" ]; then
+# Optional showcase seed. Existing Render configs with GEOGUARD_LOAD_DEMO enabled
+# also get the showcase unless explicitly disabled.
+LOAD_SHOWCASE="${GEOGUARD_LOAD_SHOWCASE:-0}"
+if [ "$LOAD_SHOWCASE" != "1" ] && [ "${GEOGUARD_LOAD_DEMO:-0}" = "1" ]; then
+  LOAD_SHOWCASE=1
+fi
+
+# On hosts without shell access, newly created credentials are printed once to
+# the service logs and can be retrieved from the host dashboard.
+if [ "$LOAD_SHOWCASE" = "1" ]; then
   python manage.py seed_showcase_sites --create-accounts
 fi
 
