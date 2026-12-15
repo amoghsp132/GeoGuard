@@ -17,10 +17,16 @@ if [ -n "$GEOGUARD_ADMIN_USERNAME" ] && [ -n "$GEOGUARD_ADMIN_PASSWORD" ]; then
   python manage.py bootstrap_admin --if-missing --username "$GEOGUARD_ADMIN_USERNAME"
 fi
 
-# Optional: load the college demo once (skipped when the database already has data,
+# Optional: load the standard demo once (skipped when the database already has data,
 # e.g. after a restore).
 if [ "${GEOGUARD_LOAD_DEMO:-0}" = "1" ]; then
   python manage.py load_demo --if-empty
+fi
+
+# Optional showcase seed. On hosts without shell access, newly created credentials
+# are printed once to the service logs and can be retrieved from the host dashboard.
+if [ "${GEOGUARD_LOAD_SHOWCASE:-0}" = "1" ]; then
+  python manage.py seed_showcase_sites --create-accounts
 fi
 
 # Bind to the port the platform gives us (Render sets PORT).

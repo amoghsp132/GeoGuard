@@ -35,6 +35,8 @@ services:
         sync: false
       - key: GEOGUARD_LOAD_DEMO
         value: "1"
+      - key: GEOGUARD_LOAD_SHOWCASE
+        value: "1"
       - key: GEOGUARD_DEMO_ADMIN_PASSWORD
         sync: false
       - key: GEOGUARD_DEMO_SECURITY_PASSWORD

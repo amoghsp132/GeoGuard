@@ -14,6 +14,10 @@ Two ways to give someone a link. Both give HTTPS, so phone GPS works.
 5. **Apply.** The first build takes about 5–10 minutes. The link looks like
    `https://geoguard-xxxx.onrender.com`.
 
+The local Python `venv/` is intentionally ignored by Git and is not needed on
+Render. The Docker build installs backend dependencies from
+`backend/requirements.txt` into its Linux image.
+
 ### Keep every change across restarts (SQLite + private GitHub backup)
 
 Render's free disk is wiped whenever the service sleeps or redeploys. GeoGuard
@@ -80,6 +84,12 @@ random password for each new account and prints it once; usernames are the
 provided IDs. Existing accounts keep their existing passwords. Treat generated
 passwords and the names/IDs as personal data and distribute credentials only
 through a private channel.
+
+The Render Blueprint enables this seeder at service startup, so the free plan
+does not require Shell access. After the first deployment, find the `Demo login
+(share privately)` lines in the service's **Runtime Logs** and privately save
+the passwords. The seeder prints credentials only for accounts it creates;
+existing accounts keep their passwords. Do not share or publish the logs.
 
 For existing accounts with different usernames, provide `login_username` in
 `GEOGUARD_SHOWCASE_PEOPLE_JSON`. Objects use `site` (`campus` or `gandhinagar`),
