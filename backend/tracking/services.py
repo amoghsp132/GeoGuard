@@ -5,6 +5,7 @@ import time
 
 import requests
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 from shapely.geometry import Point, Polygon
 from shapely.ops import nearest_points
@@ -206,7 +207,11 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
             current_longitude=longitude
         )
 
-    active_zones = list(RestrictedZone.objects.filter(is_active=True))
+    active_zones_query = RestrictedZone.objects.filter(is_active=True)
+    if vehicle.organisation_id:
+        active_zones_query = active_zones_query.filter(
+            Q(organisation_id=vehicle.organisation_id) | Q(organisation__isnull=True))
+    active_zones = list(active_zones_query)
     role = vehicle.access_role
     rules_by_zone = load_rules_for_role(role)
     now = access_now()
@@ -230,6 +235,7 @@ def process_vehicle_location(vehicle_id_or_number, latitude, longitude, speed=0.
         'vehicle_id': vehicle.id,
         'vehicle_number': vehicle.vehicle_number,
         'driver_name': vehicle.driver_name,
+        'organisation_name': vehicle.organisation.name if vehicle.organisation_id else None,
         'subject_type': vehicle.subject_type,
         'access_role': role.name if role else None,
         'access_role_code': role.code if role else None,

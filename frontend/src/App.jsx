@@ -19,7 +19,7 @@ import {
   fetchPresetRoutes,
   createSecurityWebSocket,
   createDriverWebSocket,
-  playAlertTone,
+  notifyGeofenceAlert,
   sendLocationPing,
   getStoredUser,
   logoutUser,
@@ -98,7 +98,7 @@ export default function App() {
   const [latestAlert, setLatestAlert] = useState(null);
   const [driverAlert, setDriverAlert] = useState(null);
   const [focusTarget, setFocusTarget] = useState(null);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(false);
   const [siteName, setSiteName] = useState('');
   const soundRef = useRef(soundEnabled);
   const demoStartedRef = useRef(false);
@@ -198,6 +198,7 @@ export default function App() {
             id: update.vehicle_id,
             vehicle_number: update.vehicle_number,
             driver_name: update.driver_name,
+            organisation_name: update.organisation_name,
             subject_type: update.subject_type,
             access_role_name: update.access_role,
             current_latitude: update.latitude,
@@ -221,9 +222,11 @@ export default function App() {
 
         if (update.status === 'VIOLATION_INSIDE' || update.status === 'APPROACHING_WARNING') {
           setLatestAlert(update);
-          if (soundRef.current) {
-            playAlertTone(update.status === 'VIOLATION_INSIDE' ? 'violation' : 'warning');
-          }
+          notifyGeofenceAlert(
+            update.status === 'VIOLATION_INSIDE' ? 'violation' : 'warning',
+            `${update.vehicle_number}:${update.zone_id || update.zone_name || ''}`,
+            soundRef.current,
+          );
           fetchViolations().then(v => Array.isArray(v) && setViolations(v)).catch(() => {});
           fetchStats().then(s => s && setStats(s)).catch(() => {});
         }
@@ -394,7 +397,23 @@ export default function App() {
             )}
 
             {visibleTab === 'audit' && isStaff && (
-              <AuditTrail violations={violations} onRefresh={loadAllData} />
+              <AuditTrail
+                violations={violations}
+                onRefresh={loadAllData}
+                onFocusIncident={(incident) => {
+                  setActiveTab('security');
+                  const vehicle = vehicles.find(item => item.vehicle_number === incident.vehicle_number);
+                  setFocusTarget({
+                    type: 'incident',
+                    item: {
+                      ...incident,
+                      current_latitude: vehicle?.current_latitude,
+                      current_longitude: vehicle?.current_longitude,
+                    },
+                    at: Date.now(),
+                  });
+                }}
+              />
             )}
 
             {visibleTab === 'admin' && currentUser?.role === 'ADMIN' && (

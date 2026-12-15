@@ -3,14 +3,11 @@ import {
   FileText, 
   Download, 
   Search, 
-  Filter, 
-  Clock, 
-  Car, 
-  ShieldAlert
+  Filter
 } from 'lucide-react';
 import { acknowledgeViolation, resolveViolation } from '../api';
 
-export default function AuditTrail({ violations, onRefresh }) {
+export default function AuditTrail({ violations, onRefresh, onFocusIncident }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -63,7 +60,7 @@ export default function AuditTrail({ violations, onRefresh }) {
       alert(err.message || 'Could not acknowledge the incident.');
       return;
     }
-    onRefresh && onRefresh();
+    if (onRefresh) onRefresh();
   };
 
   const handleResolve = async (id) => {
@@ -73,7 +70,7 @@ export default function AuditTrail({ violations, onRefresh }) {
       alert(err.message || 'Could not resolve the incident.');
       return;
     }
-    onRefresh && onRefresh();
+    if (onRefresh) onRefresh();
   };
 
   return (
@@ -158,11 +155,16 @@ export default function AuditTrail({ violations, onRefresh }) {
                       {new Date(item.timestamp).toLocaleString()}
                     </td>
                     <td className="py-4 px-5">
-                      <div className="font-bold text-white">{item.vehicle_number}</div>
-                      <div className="text-[11px] text-neutral-400">{item.driver_name}{item.access_role_name ? ` · ${item.access_role_name}` : ''}</div>
+                      <button type="button" onClick={() => onFocusIncident?.(item)}
+                        className="text-left hover:text-lime-300 focus-visible:text-lime-300"
+                        aria-label={`Locate ${item.driver_name || item.vehicle_number} on live map`}>
+                        <div className="font-bold text-white">{item.vehicle_number}</div>
+                        <div className="text-[11px] text-neutral-400">{item.driver_name}{item.access_role_name ? ` · ${item.access_role_name}` : ''}</div>
+                      </button>
                     </td>
                     <td className="py-4 px-5">
                       <div className="font-semibold text-white">{item.zone_name}</div>
+                      {item.organisation_name && <div className="text-[11px] text-neutral-500">{item.organisation_name}</div>}
                       {item.access_reason && <div className="max-w-[320px] text-[11px] text-neutral-400">{item.access_reason}</div>}
                     </td>
                     <td className="py-4 px-5 font-mono">{item.speed?.toFixed(1)} km/h</td>

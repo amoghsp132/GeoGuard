@@ -36,6 +36,7 @@ from .auth import (
 )
 from .models import (
     AccessRole,
+    Organisation,
     RestrictedZone,
     Vehicle,
     ViolationLog,
@@ -75,7 +76,7 @@ def _validate_phone(phone):
 # ---------------------------------------------------------------------------
 
 class RestrictedZoneViewSet(viewsets.ModelViewSet):
-    queryset = RestrictedZone.objects.all()
+    queryset = RestrictedZone.objects.select_related('organisation').all()
     serializer_class = RestrictedZoneSerializer
     permission_classes = [StaffWriteAuthenticatedRead]
 
@@ -89,7 +90,7 @@ class VehicleViewSet(viewsets.ModelViewSet):
         return [IsStaffRole()]
 
     def get_queryset(self):
-        queryset = Vehicle.objects.select_related('nearest_zone')
+        queryset = Vehicle.objects.select_related('nearest_zone', 'access_role', 'organisation')
         if get_role(self.request.user) == 'DRIVER':
             # Drivers only see their own vehicle.
             assigned = ensure_profile(self.request.user).assigned_vehicle_number
@@ -155,7 +156,8 @@ class ViolationLogViewSet(mixins.ListModelMixin,
     permission_classes = [IsStaffRole]
 
     def get_queryset(self):
-        qs = ViolationLog.objects.select_related('vehicle', 'zone').order_by('-timestamp')
+        qs = ViolationLog.objects.select_related(
+            'vehicle', 'zone', 'zone__organisation').order_by('-timestamp')
         status_param = self.request.query_params.get('status')
         if status_param:
             qs = qs.filter(status=status_param)
@@ -451,7 +453,7 @@ class RegisterAPIView(APIView):
                 Vehicle.objects.get_or_create(
                     vehicle_number=vehicle_number,
                     defaults={'driver_name': full_name or username, 'driver_phone': phone, 'vehicle_type': 'CAR',
-                              'organisation_unit': organisation_name}
+                              'organisation': profile.organisation, 'organisation_unit': organisation_name}
                 )
             if role == 'MEMBER':
                 from .access import link_member, next_member_id
@@ -889,6 +891,24 @@ class DashboardAnalyticsAPIView(APIView):
         start = (timezone.localtime(now) - timedelta(hours=23)).replace(minute=0, second=0, microsecond=0)
         hours = [start + timedelta(hours=i) for i in range(24)]
 
+        organisation_id = request.query_params.get('organisation')
+        if organisation_id:
+            if not organisation_id.isdigit() or not Organisation.objects.filter(pk=organisation_id).exists():
+                return error_response('Select a valid organisation.')
+            violations = ViolationLog.objects.filter(zone__organisation_id=organisation_id)
+            telemetry = VehicleTelemetry.objects.filter(vehicle__organisation_id=organisation_id)
+            warnings = ProximityWarningLog.objects.filter(vehicle__organisation_id=organisation_id)
+            tracked = Vehicle.objects.filter(
+                organisation_id=organisation_id, is_active_tracking=True, current_latitude__isnull=False)
+            active_zone_count = RestrictedZone.objects.filter(
+                organisation_id=organisation_id, is_active=True).count()
+        else:
+            violations = ViolationLog.objects.all()
+            telemetry = VehicleTelemetry.objects.all()
+            warnings = ProximityWarningLog.objects.all()
+            tracked = Vehicle.objects.filter(is_active_tracking=True, current_latitude__isnull=False)
+            active_zone_count = RestrictedZone.objects.filter(is_active=True).count()
+
         def hourly(qs, field):
             rows = (qs.filter(**{f'{field}__gte': start})
                     .annotate(h=TruncHour(field)).values('h').annotate(n=Count('id')))
@@ -896,19 +916,18 @@ class DashboardAnalyticsAPIView(APIView):
             return [counts.get(h.isoformat(), 0) for h in hours]
 
         def hourly_active_vehicles():
-            rows = (VehicleTelemetry.objects.filter(timestamp__gte=start)
+            rows = (telemetry.filter(timestamp__gte=start)
                     .annotate(h=TruncHour('timestamp')).values('h')
                     .annotate(n=Count('vehicle', distinct=True)))
             counts = {timezone.localtime(r['h']).isoformat(): r['n'] for r in rows}
             return [counts.get(h.isoformat(), 0) for h in hours]
 
         day_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
-        today = ViolationLog.objects.filter(timestamp__gte=day_start)
-        week = ViolationLog.objects.filter(timestamp__gte=now - timedelta(days=7))
+        today = violations.filter(timestamp__gte=day_start)
+        week = violations.filter(timestamp__gte=now - timedelta(days=7))
         resolved = week.filter(status='RESOLVED', resolved_at__isnull=False).annotate(
             took=F('resolved_at') - F('timestamp')).values_list('took', flat=True)
         durations = [d.total_seconds() for d in resolved if d is not None and d.total_seconds() >= 0]
-        tracked = Vehicle.objects.filter(is_active_tracking=True, current_latitude__isnull=False)
         tracked_count = tracked.count()
         inside = tracked.filter(current_status='VIOLATION_INSIDE').count()
 
@@ -916,23 +935,23 @@ class DashboardAnalyticsAPIView(APIView):
         return Response({
             'hours': [timezone.localtime(h).isoformat() for h in hours],
             'series': {
-                'gps_pings': hourly(VehicleTelemetry.objects.all(), 'timestamp'),
+                'gps_pings': hourly(telemetry, 'timestamp'),
                 'active_vehicles': hourly_active_vehicles(),
-                'warnings': hourly(ProximityWarningLog.objects.all(), 'timestamp'),
-                'violations': hourly(ViolationLog.objects.all(), 'timestamp'),
+                'warnings': hourly(warnings, 'timestamp'),
+                'violations': hourly(violations, 'timestamp'),
             },
             'counters': {
                 'incidents_today': today.count(),
-                'open_incidents': ViolationLog.objects.filter(status__in=['ACTIVE', 'ACKNOWLEDGED']).count(),
-                'active_incidents': ViolationLog.objects.filter(status='ACTIVE').count(),
+                'open_incidents': violations.filter(status__in=['ACTIVE', 'ACKNOWLEDGED']).count(),
+                'active_incidents': violations.filter(status='ACTIVE').count(),
                 'resolved_today': today.filter(status='RESOLVED').count(),
-                'warnings_24h': ProximityWarningLog.objects.filter(timestamp__gte=now - timedelta(hours=24)).count(),
-                'breaches_24h': ViolationLog.objects.filter(timestamp__gte=now - timedelta(hours=24)).count(),
-                'pings_24h': VehicleTelemetry.objects.filter(timestamp__gte=now - timedelta(hours=24)).count(),
+                'warnings_24h': warnings.filter(timestamp__gte=now - timedelta(hours=24)).count(),
+                'breaches_24h': violations.filter(timestamp__gte=now - timedelta(hours=24)).count(),
+                'pings_24h': telemetry.filter(timestamp__gte=now - timedelta(hours=24)).count(),
                 'mean_minutes_to_resolve': round(sum(durations) / len(durations) / 60, 1) if durations else None,
                 'tracked_vehicles': tracked_count,
                 'compliance_percent': round(100 * (tracked_count - inside) / tracked_count, 1) if tracked_count else 100.0,
-                'active_zones': RestrictedZone.objects.filter(is_active=True).count(),
+                'active_zones': active_zone_count,
             },
             'violations_by_zone': [{'zone': r['zone__name'], 'count': r['n']} for r in by_zone],
             'generated_at': now.isoformat(),

@@ -16,6 +16,7 @@ MAX_POLYGON_POINTS = 2000
 
 class RestrictedZoneSerializer(serializers.ModelSerializer):
     zone_type_label = serializers.SerializerMethodField()
+    organisation_name = serializers.ReadOnlyField(source='organisation.name')
     access_summary = serializers.SerializerMethodField()
 
     class Meta:
@@ -93,6 +94,7 @@ class VehicleSerializer(serializers.ModelSerializer):
     nearest_zone_name = serializers.ReadOnlyField(source='nearest_zone.name')
     access_role_name = serializers.ReadOnlyField(source='access_role.name')
     access_role_code = serializers.ReadOnlyField(source='access_role.code')
+    organisation_name = serializers.ReadOnlyField(source='organisation.name')
 
     def validate_vehicle_number(self, value):
         value = ' '.join(str(value).split()).upper()
@@ -121,6 +123,7 @@ class ViolationLogSerializer(serializers.ModelSerializer):
     zone_type = serializers.ReadOnlyField(source='zone.get_zone_type_display')
     severity = serializers.ReadOnlyField(source='zone.severity')
     subject_type = serializers.ReadOnlyField(source='vehicle.subject_type')
+    organisation_name = serializers.ReadOnlyField(source='zone.organisation.name')
 
     class Meta:
         model = ViolationLog

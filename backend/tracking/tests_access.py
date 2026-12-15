@@ -270,14 +270,17 @@ class MemberAccountTests(SeededTestCase):
     def test_self_signup_gets_basic_role_and_can_sign_in(self):
         anon = APIClient()
         r = anon.post('/api/auth/register/', {'role': 'MEMBER', 'access_role': 'manager', 'full_name': 'Kiran Rao',
-                                              'username': 'kiran.rao', 'password': 'OrgUser#2026x'}, format='json')
+                                              'username': 'kiran.rao', 'password': 'OrgUser#2026x',
+                                              'organisation_name': 'Horizon Labs',
+                                              'organisation_id': 'HZN-901'}, format='json')
         self.assertEqual(r.status_code, 201, r.content)
         self.assertFalse(r.json()['pending_approval'])
         user = r.json()['user']
-        self.assertTrue(user['assigned_vehicle_number'].startswith('USR-'))
+        self.assertEqual(user['assigned_vehicle_number'], 'HZN-901')
         self.assertEqual(user['access_role'], 'basic')          # requested 'manager' is ignored
         subject = Vehicle.objects.get(vehicle_number=user['assigned_vehicle_number'])
         self.assertEqual(subject.subject_type, 'PERSON')
+        self.assertEqual(subject.organisation.name, 'Horizon Labs')
         login = anon.post('/api/auth/login/', {'username': 'kiran.rao', 'password': 'OrgUser#2026x'}, format='json')
         self.assertEqual(login.status_code, 200)
 
@@ -370,3 +373,60 @@ class LoadDemoUpgradeTests(SeededTestCase):
         out = StringIO()
         call_command('load_demo', '--if-empty', stdout=out)
         self.assertEqual(out.getvalue().strip(), 'Demo already loaded.')
+
+
+class ShowcaseSiteTests(SeededTestCase):
+    def test_site_seed_is_repeatable_and_marks_incidents_as_simulated(self):
+        from .management.commands.seed_showcase_sites import SITE_DATA, seed_showcase
+
+        people = [
+            {'site': 'campus', 'id': 'CAMPUS-DEMO-101', 'name': 'Campus Test One',
+             'role': 'campus-student', 'demo_incident_status': 'ACKNOWLEDGED'},
+            {'site': 'campus', 'id': 'CAMPUS-DEMO-102', 'name': 'Campus Test Two',
+             'role': 'campus-student', 'demo_incident_status': 'RESOLVED'},
+        ]
+        result = seed_showcase(people, 'admin')
+        self.assertEqual(result['sites'], 2)
+        self.assertEqual(result['incidents'], 2)
+        self.assertEqual(Organisation.objects.filter(name__in=[
+            data['name'] for data in SITE_DATA.values()
+        ]).count(), 2)
+
+        incidents = ViolationLog.objects.filter(vehicle__vehicle_number__startswith='CAMPUS-DEMO-')
+        self.assertEqual(incidents.count(), 2)
+        self.assertTrue(all('SIMULATED DEMO EVENT' in note
+                            for note in incidents.values_list('security_notes', flat=True)))
+        self.assertEqual(
+            set(incidents.values_list('status', flat=True)), {'ACKNOWLEDGED', 'RESOLVED'})
+
+        campus = Organisation.objects.get(name=SITE_DATA['campus']['name'])
+        community = Organisation.objects.get(name=SITE_DATA['gandhinagar']['name'])
+        campus_stats = self.admin.get(f'/api/dashboard/analytics/?organisation={campus.id}').json()['counters']
+        community_stats = self.admin.get(f'/api/dashboard/analytics/?organisation={community.id}').json()['counters']
+        self.assertEqual(campus_stats['open_incidents'], 1)
+        self.assertEqual(campus_stats['incidents_today'], 2)
+        self.assertEqual(community_stats['open_incidents'], 0)
+        self.assertEqual(community_stats['active_zones'], 2)
+
+        repeated = seed_showcase(people, 'admin')
+        self.assertEqual(repeated['incidents'], 0)
+        self.assertEqual(incidents.count(), 2)
+
+    def test_subject_location_does_not_trigger_a_different_sites_zone(self):
+        from .management.commands.seed_showcase_sites import SITE_DATA, seed_showcase
+        from .services import process_vehicle_location
+
+        seed_showcase([], 'admin')
+        campus = Organisation.objects.get(name=SITE_DATA['campus']['name'])
+        gandhinagar = SITE_DATA['gandhinagar']
+        RestrictedZone.objects.filter(organisation__name=SITE_DATA['campus']['name']).update(is_active=False)
+        member_role = AccessRole.objects.get(code='campus-student')
+        subject = Vehicle.objects.create(
+            vehicle_number='CAMPUS-SCOPE-101', driver_name='Site Scope Test',
+            subject_type='PERSON', organisation=campus, access_role=member_role,
+        )
+        lat, lng = gandhinagar['zones'][1][4]
+        with patch('tracking.services.get_channel_layer', return_value=None):
+            result = process_vehicle_location(subject.id, lat, lng)
+        self.assertEqual(result['status'], 'NORMAL')
+        self.assertFalse(ViolationLog.objects.filter(vehicle=subject).exists())

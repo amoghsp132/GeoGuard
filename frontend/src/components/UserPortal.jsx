@@ -18,7 +18,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import BaseLayers from './map/BaseLayers';
-import { fetchMyPermissions, playAlertTone, sendLocationPing } from '../api';
+import { fetchMyPermissions, notifyGeofenceAlert, sendLocationPing, unlockAlertAudio } from '../api';
 
 const userMarkerIcon = L.divIcon({
   className: 'user-portal-marker',
@@ -98,11 +98,14 @@ export default function UserPortal({
     if (driverAlert.route_geometry?.length >= 2) {
       setRouteGeometry(driverAlert.route_geometry);
     }
-    if (soundEnabled) {
-      if (driverAlert.status === 'VIOLATION_INSIDE') playAlertTone('violation');
-      else if (driverAlert.status === 'APPROACHING_WARNING') playAlertTone('warning');
+    if (driverAlert.status === 'VIOLATION_INSIDE' || driverAlert.status === 'APPROACHING_WARNING') {
+      notifyGeofenceAlert(
+        driverAlert.status === 'VIOLATION_INSIDE' ? 'violation' : 'warning',
+        `${assignedId}:${driverAlert.zone_id || driverAlert.zone_name || ''}`,
+        soundEnabled,
+      );
     }
-  }, [driverAlert, soundEnabled]);
+  }, [assignedId, driverAlert, soundEnabled]);
 
   const dispatchGpsPing = useCallback(async (lat, lng, speed = 0.0, heading = 0.0) => {
     if (!assignedId) {
@@ -132,9 +135,12 @@ export default function UserPortal({
           is_osrm_calculated: resp.is_osrm_calculated,
         }));
         setRouteGeometry(resp.route_geometry?.length >= 2 ? resp.route_geometry : []);
-        if (soundEnabled) {
-          if (resp.status === 'VIOLATION_INSIDE') playAlertTone('violation');
-          else if (resp.status === 'APPROACHING_WARNING') playAlertTone('warning');
+        if (resp.status === 'VIOLATION_INSIDE' || resp.status === 'APPROACHING_WARNING') {
+          notifyGeofenceAlert(
+            resp.status === 'VIOLATION_INSIDE' ? 'violation' : 'warning',
+            `${assignedId}:${resp.zone_id || resp.zone_name || ''}`,
+            soundEnabled,
+          );
         }
         if (onLocationSent) onLocationSent(resp);
       }
@@ -270,10 +276,13 @@ export default function UserPortal({
           <div className="flex sm:flex-col items-center sm:items-end justify-between shrink-0 gap-2">
             <button
               type="button"
-              onClick={() => setSoundEnabled(!soundEnabled)}
+              onClick={() => {
+                if (!soundEnabled) unlockAlertAudio();
+                setSoundEnabled(!soundEnabled);
+              }}
               className="p-2.5 rounded-full transition"
               style={{ background: bannerColors.badgeBg }}
-              aria-label={soundEnabled ? 'Mute alert sounds' : 'Unmute alert sounds'}
+              aria-label={soundEnabled ? 'Mute alert sounds' : 'Enable alert sounds'}
             >
               {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5 opacity-70" />}
             </button>

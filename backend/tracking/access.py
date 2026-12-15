@@ -181,10 +181,14 @@ def link_member(profile, member_id, full_name, phone, role, unit=''):
     subject, created = Vehicle.objects.get_or_create(vehicle_number=member_id, defaults={
         'driver_name': full_name or profile.user.username, 'driver_phone': phone or '',
         'subject_type': 'PERSON', 'vehicle_type': 'CAR', 'access_role': role,
+        'organisation': profile.organisation,
         'organisation_unit': unit or profile.organisation_name or '', 'is_active_tracking': True})
     if not created and subject.access_role is None and role is not None:
         subject.access_role = role
         subject.save(update_fields=['access_role'])
+    if not created and subject.organisation_id is None and profile.organisation_id:
+        subject.organisation = profile.organisation
+        subject.save(update_fields=['organisation'])
     profile.role = 'DRIVER'
     profile.assigned_vehicle_number = member_id
     profile.save(update_fields=['role', 'assigned_vehicle_number'])

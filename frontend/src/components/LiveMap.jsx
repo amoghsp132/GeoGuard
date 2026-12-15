@@ -29,7 +29,13 @@ import {
 } from 'lucide-react';
 import BaseLayers from './map/BaseLayers';
 import { LineChart, SparkBars } from './charts/MiniCharts';
-import { acknowledgeViolation, fetchDashboardAnalytics, resolveViolation, sendLocationPing } from '../api';
+import {
+  acknowledgeViolation,
+  fetchDashboardAnalytics,
+  resolveViolation,
+  sendLocationPing,
+  unlockAlertAudio,
+} from '../api';
 
 const DHARWAD_CENTER = [15.437, 75.015];
 const ZONE_TYPE_LABEL = {
@@ -111,22 +117,30 @@ function MapClickTester({ enabled, onPick }) {
 
 function MapController({ zones, focus, mapRef }) {
   const map = useMap();
-  const fitted = useRef(false);
+  const fittedZones = useRef('');
   useEffect(() => { mapRef.current = map; }, [map, mapRef]);
   useEffect(() => {
-    if (fitted.current) return;
-    const pts = zones.filter(z => z.is_active).flatMap(z => z.coordinates || []);
+    if (focus) return;
+    const active = zones.filter(z => z.is_active);
+    const key = active.map(zone => zone.id).join(',');
+    if (!key || fittedZones.current === key) return;
+    const pts = active.flatMap(z => z.coordinates || []);
     if (pts.length >= 3) {
       map.fitBounds(L.latLngBounds(pts), { ...fitPadding(), maxZoom: 16 });
-      fitted.current = true;
+      fittedZones.current = key;
     }
-  }, [zones, map]);
+  }, [zones, focus, map]);
   useEffect(() => {
     if (!focus) return;
     if (focus.type === 'zone' && focus.item.coordinates?.length) {
       map.flyToBounds(L.latLngBounds(focus.item.coordinates), { ...fitPadding(), maxZoom: 17, duration: 0.8 });
-    } else if (focus.type === 'vehicle' && focus.item.current_latitude) {
-      map.flyTo([focus.item.current_latitude, focus.item.current_longitude], 16, { duration: 0.8 });
+    } else if (focus.type === 'incident') {
+      const latitude = focus.item.current_latitude ?? focus.item.latitude;
+      const longitude = focus.item.current_longitude ?? focus.item.longitude;
+      if (latitude == null || longitude == null) return;
+      map.flyTo([Number(latitude), Number(longitude)], 19, { duration: 0.8 });
+    } else if (focus.type === 'vehicle' && focus.item.current_latitude != null) {
+      map.flyTo([focus.item.current_latitude, focus.item.current_longitude], 18, { duration: 0.8 });
     }
   }, [focus, map]);
   return null;
@@ -184,10 +198,30 @@ export default function LiveMap({
   const [simPlaying, setSimPlaying] = useState(false);
   const [clickPingMode, setClickPingMode] = useState(false);
   const [simFeedback, setSimFeedback] = useState('');
+  const [selectedSite, setSelectedSite] = useState(null);
+
+  const siteNames = useMemo(() => [...new Set(
+    [...zones, ...vehicles].map(item => item.organisation_name).filter(Boolean)
+  )].sort(), [zones, vehicles]);
+  // The latest active local selection or header focus wins.
+  const activeFocus = [focus, focusTarget]
+    .filter(item => item && (item !== focusTarget || item.at > dismissedFocusAt))
+    .sort((a, b) => b.at - a.at)[0] || null;
+  const activeSite = activeFocus?.type === 'incident' && activeFocus.item.organisation_name
+    ? activeFocus.item.organisation_name
+    : selectedSite ?? (siteNames.includes('SDMCET Campus') ? 'SDMCET Campus' : '');
+  const activeSiteId = activeSite
+    ? zones.find(zone => zone.organisation_name === activeSite)?.organisation
+      ?? vehicles.find(vehicle => vehicle.organisation_name === activeSite)?.organisation
+    : null;
+  const activeZones = zones.filter(z => z.is_active
+    && (!activeSite || z.organisation_name === activeSite));
+  const located = vehicles.filter(v => v.current_latitude != null && v.current_longitude != null
+    && (!activeSite || v.organisation_name === activeSite));
 
   const loadAnalytics = useCallback(() => {
-    fetchDashboardAnalytics().then(setAnalytics).catch(() => {});
-  }, []);
+    fetchDashboardAnalytics(activeSiteId).then(setAnalytics).catch(() => {});
+  }, [activeSiteId]);
 
   useEffect(() => {
     loadAnalytics();
@@ -199,15 +233,18 @@ export default function LiveMap({
     if (latestAlert) loadAnalytics();
   }, [latestAlert, loadAnalytics]);
 
-
-  // Live feed: new warnings and breaches
+  // Live feed: new warnings and breaches.
   useEffect(() => {
     if (!latestAlert || latestAlert.status === 'NORMAL') return;
-    const key = `${latestAlert.vehicle_number}:${latestAlert.status}:${latestAlert.zone_id}`;
+    const key = latestAlert.violation_id
+      ? `v:${latestAlert.violation_id}`
+      : `${latestAlert.vehicle_number}:${latestAlert.status}:${latestAlert.zone_id}`;
     setFeed(prev => {
       if (prev[0]?.key === key) return prev;
       return [{
         key, kind: latestAlert.status, at: latestAlert.timestamp || new Date().toISOString(),
+        vehicle_number: latestAlert.vehicle_number,
+        organisation_name: latestAlert.organisation_name,
         title: latestAlert.status === 'VIOLATION_INSIDE' ? `${latestAlert.vehicle_number} entered ${latestAlert.zone_name}` : `${latestAlert.vehicle_number} approaching ${latestAlert.zone_name}`,
         detail: latestAlert.status === 'VIOLATION_INSIDE'
           ? 'Incident logged · security notified'
@@ -217,23 +254,31 @@ export default function LiveMap({
   }, [latestAlert]);
 
   const feedItems = useMemo(() => {
-    if (feed.length) return feed;
+    if (feed.length) {
+      return activeSite ? feed.filter(item => {
+        const incident = violations.find(v => `v:${v.id}` === item.key)
+          || vehicles.find(v => v.vehicle_number === item.vehicle_number);
+        return (item.organisation_name || incident?.organisation_name) === activeSite;
+      }) : feed;
+    }
     return violations.slice(0, 6).map(v => ({
-      key: `v:${v.id}`, kind: v.status === 'RESOLVED' ? 'RESOLVED' : 'VIOLATION_INSIDE', at: v.timestamp,
+      key: `v:${v.id}`, vehicle_number: v.vehicle_number,
+      kind: v.status === 'RESOLVED' ? 'RESOLVED' : 'VIOLATION_INSIDE', at: v.timestamp,
+      organisation_name: v.organisation_name,
       title: `${v.vehicle_number} in ${v.zone_name}`,
       detail: `${v.status.toLowerCase()} · ${Number(v.speed || 0).toFixed(0)} km/h`,
-    }));
-  }, [feed, violations]);
+    })).filter(item => !activeSite || item.organisation_name === activeSite);
+  }, [activeSite, feed, vehicles, violations]);
 
-  const activeZones = zones.filter(z => z.is_active);
-  const located = vehicles.filter(v => v.current_latitude && v.current_longitude);
-  // The latest of a local click and a header search wins.
-  const activeFocus = [focus, focusTarget].filter(Boolean).sort((a, b) => b.at - a.at)[0] || null;
-  const effectiveSelectedId = selectedId !== null && selectedId !== -1
+  const focusedIncidentVehicle = activeFocus?.type === 'incident'
+    ? located.find(v => v.vehicle_number === activeFocus.item.vehicle_number)?.id
+    : null;
+  const effectiveSelectedId = focusedIncidentVehicle ?? (selectedId !== null && selectedId !== -1
     ? selectedId
-    : (focusTarget?.type === 'vehicle' && activeFocus === focusTarget && focusTarget.at > dismissedFocusAt
-      ? focusTarget.item.id
-      : null);
+    : ((focusTarget?.type === 'vehicle' || focusTarget?.type === 'incident')
+      && activeFocus === focusTarget && focusTarget.at > dismissedFocusAt
+      ? focusTarget.type === 'vehicle' ? focusTarget.item.id : located.find(v => v.vehicle_number === focusTarget.item.vehicle_number)?.id
+      : null));
   const selected = located.find(v => v.id === effectiveSelectedId) || null;
 
   const activeRoute = useMemo(
@@ -317,7 +362,7 @@ export default function LiveMap({
       <div className={`relative h-[58vh] w-full lg:absolute lg:inset-0 lg:h-full gg-map-${basemap}`}>
         <MapContainer center={DHARWAD_CENTER} zoom={14} zoomControl={false} scrollWheelZoom className={`h-full w-full ${clickPingMode ? 'cursor-crosshair' : ''}`}>
           <BaseLayers mode={basemap} />
-          <MapController zones={zones} focus={activeFocus} mapRef={mapRef} />
+          <MapController zones={activeZones} focus={activeFocus} mapRef={mapRef} />
           <MapClickTester
             enabled={clickPingMode && Boolean(activeRoute?.vehicle_number)}
             onPick={(lat, lng) => sendSimPing(activeRoute.vehicle_number, lat, lng, 35, 90)}
@@ -360,7 +405,10 @@ export default function LiveMap({
               },
             },
             { icon: Layers, label: basemap === 'satellite' ? 'Street map' : 'Satellite map', onClick: () => setBasemap(b => (b === 'satellite' ? 'dark' : 'satellite')) },
-            { icon: soundEnabled ? Volume2 : VolumeX, label: soundEnabled ? 'Mute alert sounds' : 'Unmute alert sounds', onClick: () => setSoundEnabled(!soundEnabled) },
+            { icon: soundEnabled ? Volume2 : VolumeX, label: soundEnabled ? 'Mute alert sounds' : 'Enable alert sounds', onClick: () => {
+              if (!soundEnabled) unlockAlertAudio();
+              setSoundEnabled(!soundEnabled);
+            } },
           ].map(({ icon: Icon, label, active, onClick }) => (
             <button key={label} type="button" onClick={onClick} title={label} aria-label={label}
               className={`gg-panel flex h-9 w-9 items-center justify-center !rounded-xl transition ${active ? 'bg-lime-300 text-black' : 'text-neutral-200 hover:text-lime-300'}`}>
@@ -501,7 +549,7 @@ export default function LiveMap({
             <div className="gg-card p-3">
               <p className="flex items-center gap-1.5 text-[10.5px] text-neutral-400"><ShieldAlert className="h-3 w-3" />Open incidents</p>
               <p className="mt-1 text-2xl font-semibold text-white tabular">
-                {c.active_incidents ?? '—'}<span className="text-sm text-neutral-500">/{c.incidents_today ?? 0}</span>
+                {c.open_incidents ?? '—'}<span className="text-sm text-neutral-500">/{c.incidents_today ?? 0}</span>
               </p>
               <p className="text-[10px] text-neutral-500">active / today</p>
               <div className="mt-2"><SparkBars values={last12(series.violations)} labels={last12(hours)} color="#c22a2a" unit=" breaches" /></div>
@@ -534,7 +582,15 @@ export default function LiveMap({
                 return (
                   <li key={vehicle.id} className="rounded-xl px-2 py-2 hover:bg-white/[0.04]">
                     <button type="button" className="flex w-full items-center gap-2.5 text-left"
-                      onClick={() => { setSelectedId(vehicle.id); setFocus({ type: 'vehicle', item: vehicle, at: Date.now() }); }}>
+                      onClick={() => {
+                        if (violation) {
+                          setSelectedId(-1);
+                          setFocus({ type: 'incident', item: violation, at: Date.now() });
+                        } else {
+                          setSelectedId(vehicle.id);
+                          setFocus({ type: 'vehicle', item: vehicle, at: Date.now() });
+                        }
+                      }}>
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-neutral-200">
                         {vehicle.subject_type === 'PERSON' ? <UserIcon className="h-4 w-4" /> : <Car className="h-4 w-4" />}
                       </span>
@@ -598,12 +654,43 @@ export default function LiveMap({
                   const Icon = item.kind === 'VIOLATION_INSIDE' ? ShieldAlert : item.kind === 'BROADCAST' ? Radio : item.kind === 'RESOLVED' ? CheckCircle2 : AlertTriangle;
                   const tone = item.kind === 'VIOLATION_INSIDE' ? 'text-red-400 bg-red-500/10' : item.kind === 'BROADCAST' ? 'text-lime-300 bg-lime-300/10' : item.kind === 'RESOLVED' ? 'text-neutral-300 bg-white/5' : 'text-amber-300 bg-amber-400/10';
                   return (
-                    <li key={item.key} className="flex gap-2.5 gg-fade-up">
-                      <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="h-3.5 w-3.5" /></span>
-                      <span className="min-w-0">
-                        <span className="block text-[12px] font-medium leading-snug text-neutral-100">{item.title}</span>
-                        <span className="block text-[10.5px] text-neutral-500">{item.detail} · {timeAgo(item.at, now)}</span>
-                      </span>
+                    <li key={item.key} className="gg-fade-up">
+                      <button
+                        type="button"
+                        disabled={!violations.some(v => `v:${v.id}` === item.key)
+                          && !vehicles.some(v => v.vehicle_number === item.vehicle_number)}
+                        onClick={() => {
+                          const incident = violations.find(v => `v:${v.id}` === item.key)
+                            || (() => {
+                              const vehicle = vehicles.find(v => v.vehicle_number === item.vehicle_number);
+                              return vehicle ? {
+                                vehicle_number: vehicle.vehicle_number,
+                                latitude: vehicle.current_latitude,
+                                longitude: vehicle.current_longitude,
+                                organisation_name: vehicle.organisation_name,
+                              } : null;
+                            })();
+                          if (!incident || incident.latitude == null || incident.longitude == null) return;
+                          const vehicle = vehicles.find(v => v.vehicle_number === incident.vehicle_number);
+                          setSelectedId(-1);
+                          setFocus({
+                            type: 'incident',
+                            item: {
+                              ...incident,
+                              current_latitude: vehicle?.current_latitude,
+                              current_longitude: vehicle?.current_longitude,
+                            },
+                            at: Date.now(),
+                          });
+                        }}
+                        className="flex w-full gap-2.5 rounded-lg text-left hover:bg-white/[0.04] disabled:cursor-default"
+                      >
+                        <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="h-3.5 w-3.5" /></span>
+                        <span className="min-w-0">
+                          <span className="block text-[12px] font-medium leading-snug text-neutral-100">{item.title}</span>
+                          <span className="block text-[10.5px] text-neutral-500">{item.detail} · {timeAgo(item.at, now)}</span>
+                        </span>
+                      </button>
                     </li>
                   );
                 })}
@@ -611,7 +698,31 @@ export default function LiveMap({
             )}
           </Panel>
 
-          <Panel title="Geofences" icon={MapPin} action={<span className="text-[10.5px] text-neutral-500">{activeZones.length} active</span>}>
+          <Panel title="Geofences" icon={MapPin} action={siteNames.length > 0 && (
+            <label className="flex min-w-0 items-center gap-1.5">
+              <span className="sr-only">Select site</span>
+              <select
+                value={activeSite}
+                onChange={(event) => {
+                  const nextSite = event.target.value;
+                  setSelectedSite(nextSite);
+                  setSelectedId(-1);
+                  setFocus(null);
+                  setDismissedFocusAt(Date.now());
+                  const nextZones = zones.filter(zone => zone.is_active
+                    && (!nextSite || zone.organisation_name === nextSite));
+                  const points = nextZones.flatMap(zone => zone.coordinates || []);
+                  if (points.length) mapRef.current?.flyToBounds(L.latLngBounds(points), { ...fitPadding(), maxZoom: 17 });
+                }}
+                className="max-w-[145px] truncate bg-transparent text-[10.5px] font-semibold text-neutral-100 outline-none"
+                aria-label="Select site"
+              >
+                <option value="">All sites</option>
+                {siteNames.map(name => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}>
+            <p className="mb-2 text-[10px] text-neutral-500">{activeZones.length} active zones</p>
             <ul className="space-y-1">
               {activeZones.map(zone => {
                 const near = located.filter(v => v.nearest_zone === zone.id && v.current_status !== 'NORMAL').length;

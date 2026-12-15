@@ -143,7 +143,8 @@ export async function updateMe(changes) {
 // ── Monitoring data ──────────────────────────────────────────────────────────
 
 export const fetchStats = () => apiFetch('/dashboard/stats/');
-export const fetchDashboardAnalytics = () => apiFetch('/dashboard/analytics/');
+export const fetchDashboardAnalytics = (organisationId) =>
+  apiFetch(organisationId ? `/dashboard/analytics/?organisation=${encodeURIComponent(organisationId)}` : '/dashboard/analytics/');
 export const fetchZones = () => apiFetch('/zones/');
 export const createZone = (zoneData) => apiFetch('/zones/', { method: 'POST', body: zoneData });
 export const deleteZone = async (id) => {
@@ -215,42 +216,77 @@ export function createDriverWebSocket(vehicleNumber, onMessage, onOpen, onError,
 
 // ── Audio ────────────────────────────────────────────────────────────────────
 
-// Built-in Web Audio alert sound (warning beep or violation siren)
+const recentGeofenceNotifications = new Map();
+let alertAudioContext = null;
+
+function getAlertAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!alertAudioContext || alertAudioContext.state === 'closed') {
+    alertAudioContext = new AudioCtx();
+  }
+  return alertAudioContext;
+}
+
+export function notifyGeofenceAlert(type = 'warning', key = '', soundEnabled = true) {
+  const now = Date.now();
+  const dedupeKey = `${type}:${key}`;
+  if (now - (recentGeofenceNotifications.get(dedupeKey) || 0) < 12000) return;
+  recentGeofenceNotifications.set(dedupeKey, now);
+  if (recentGeofenceNotifications.size > 100) {
+    for (const [entry, timestamp] of recentGeofenceNotifications) {
+      if (now - timestamp > 60000) recentGeofenceNotifications.delete(entry);
+    }
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(type === 'violation' ? [250, 100, 250, 100, 450] : [150, 100, 150]);
+    }
+  } catch (error) {
+    console.debug('Vibration is unavailable:', error);
+  }
+  if (soundEnabled) playAlertTone(type);
+}
+
+export function unlockAlertAudio() {
+  try {
+    const ctx = getAlertAudioContext();
+    if (ctx?.state === 'suspended') ctx.resume().catch(() => {});
+  } catch (error) {
+    console.debug('Audio playback is unavailable:', error);
+  }
+}
+
+// Built-in Web Audio alert sound (warning beep or violation siren).
 export function playAlertTone(type = 'warning') {
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getAlertAudioContext();
+    if (!ctx) return;
 
-    if (type === 'violation') {
+    const play = () => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(880, ctx.currentTime);
-      osc.frequency.linearRampToValueAtTime(440, ctx.currentTime + 0.3);
-      osc.frequency.linearRampToValueAtTime(880, ctx.currentTime + 0.6);
-      gain.gain.setValueAtTime(0.3, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.6);
+      const duration = type === 'violation' ? 0.9 : 0.45;
+      osc.type = type === 'violation' ? 'sawtooth' : 'sine';
+      osc.frequency.setValueAtTime(type === 'violation' ? 880 : 587.33, ctx.currentTime);
+      osc.frequency.linearRampToValueAtTime(type === 'violation' ? 440 : 880, ctx.currentTime + duration / 2);
+      if (type === 'violation') {
+        osc.frequency.linearRampToValueAtTime(880, ctx.currentTime + duration);
+      }
+      gain.gain.setValueAtTime(type === 'violation' ? 0.3 : 0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
-      osc.stop(ctx.currentTime + 0.6);
+      osc.stop(ctx.currentTime + duration);
+    };
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(play).catch(error => console.debug('Audio playback is unavailable:', error));
     } else {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
-      gain.gain.setValueAtTime(0.25, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.35);
+      play();
     }
-    setTimeout(() => ctx.close().catch(() => {}), 1500);
-  } catch (e) {
-    console.debug('Audio playback note:', e);
+  } catch (error) {
+    console.debug('Audio playback is unavailable:', error);
   }
 }
 

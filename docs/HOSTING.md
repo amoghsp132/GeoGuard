@@ -10,7 +10,7 @@ Two ways to give someone a link. Both give HTTPS, so phone GPS works.
 4. Fill in the three passwords it asks for:
    - `GEOGUARD_DEMO_ADMIN_PASSWORD` (login `admin`)
    - `GEOGUARD_DEMO_SECURITY_PASSWORD` (login `security`)
-   - `GEOGUARD_DEMO_DRIVER_PASSWORD` (login `driver`, field user STU-1021)
+   - `GEOGUARD_DEMO_DRIVER_PASSWORD` (login `driver`, member ID `MEM-1021`)
 5. **Apply.** The first build takes about 5–10 minutes. The link looks like
    `https://geoguard-xxxx.onrender.com`.
 
@@ -58,6 +58,41 @@ OneDrive folder) and run `python manage.py db_backup --watch` next to the server
 
 Alternative to the GitHub backup: set `DATABASE_URL` to a hosted Postgres
 database (e.g. Neon free plan); then the backup is not needed.
+
+## Multi-site demonstration data
+
+From `backend`, run `python manage.py seed_showcase_sites` to create the
+SDMCET Campus and Gandhinagar Community sites, their perimeter and restricted
+zones, and site-specific access roles. The live dashboard's site selector lets
+an administrator switch between the sites. Geofence evaluation uses the
+tracked subject's site and does not apply another site's zones.
+
+Campus people and existing logins can be supplied privately through the
+`GEOGUARD_SHOWCASE_PEOPLE_JSON` environment variable. Use objects with
+`site` (`campus` or `gandhinagar`), `id`, `name`, and role (`campus-student`,
+`campus-security`, `community-resident`, or `community-security`). Optional
+`login_username` links an existing account; `account_role` may be `DRIVER` or
+`ADMIN`. `demo_incident_status` may be `ACKNOWLEDGED` or `RESOLVED` to create
+an explicitly simulated incident. Set `GEOGUARD_SHOWCASE_OWNER_USERNAME` to
+the existing admin login to ensure it has administrator access. The command
+does not create accounts or set/reset passwords; create and verify login
+accounts separately. Keep this JSON and account names/IDs out of source
+control, public logs, and public database backups.
+
+For example, set the variable to a JSON array with private values before
+running the command. Assign `demo_incident_status: "ACKNOWLEDGED"` and
+`"RESOLVED"` to the two campus people used for the simulated incidents;
+leave it absent for other people. The seed includes synthetic Gandhinagar
+demo members if no custom ones are provided.
+
+The included site polygons are approximate showcase geometry, not surveyed
+security boundaries. Replace and verify them against approved site maps before
+using live enforcement.
+
+Geofence sound and vibration alerts work while the app is open in a supported
+browser. Tap the sound control once to allow audio playback. Browser vibration
+support varies by device; background or closed-app alerts require separately
+configured web push and are not provided by this in-page alert.
 
 Free-plan behaviour:
 - The service sleeps after 15 minutes without visitors; the first visit after

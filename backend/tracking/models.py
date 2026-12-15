@@ -81,6 +81,8 @@ class RestrictedZone(models.Model):
     ]
 
     name = models.CharField(max_length=150)
+    organisation = models.ForeignKey(
+        Organisation, on_delete=models.SET_NULL, null=True, blank=True, related_name='zones')
     description = models.TextField(blank=True, default='')
     # Code of an AreaType (built-in or custom). ZONE_TYPE_CHOICES are the original built-ins.
     zone_type = models.CharField(max_length=40, default='GENERAL')
@@ -138,6 +140,8 @@ class Vehicle(models.Model):
     ]
 
     vehicle_number = models.CharField(max_length=30, unique=True)
+    organisation = models.ForeignKey(
+        Organisation, on_delete=models.SET_NULL, null=True, blank=True, related_name='tracked_subjects')
     driver_name = models.CharField(max_length=100)
     driver_phone = models.CharField(max_length=20, blank=True, default='')
     vehicle_type = models.CharField(max_length=30, choices=VEHICLE_TYPE_CHOICES, default='CAR')
