@@ -316,7 +316,8 @@ export const deleteAccessRole = (id) => apiFetch(`/access/roles/${id}/`, { metho
 export const fetchAreaTypes = () => apiFetch('/access/area-types/');
 export const createAreaType = (data) => apiFetch('/access/area-types/', { method: 'POST', body: data });
 export const deleteAreaType = (id) => apiFetch(`/access/area-types/${id}/`, { method: 'DELETE' });
-export const fetchAccessMatrix = () => apiFetch('/access/matrix/');
+export const fetchAccessMatrix = (organisationId) =>
+  apiFetch(organisationId ? `/access/matrix/?organisation=${encodeURIComponent(organisationId)}` : '/access/matrix/');
 export const saveZoneAccess = (zone, rules) => apiFetch('/access/matrix/', { method: 'PUT', body: { zone, rules } });
 export const checkSubjectAccess = (subject) => apiFetch(`/access/check/?subject=${encodeURIComponent(subject)}`);
 export const createSubject = (data) => apiFetch('/vehicles/', { method: 'POST', body: data });

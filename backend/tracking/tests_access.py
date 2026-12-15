@@ -3,6 +3,7 @@ import datetime as dt
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.contrib.auth.models import User
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -271,6 +272,7 @@ class MemberAccountTests(SeededTestCase):
         anon = APIClient()
         r = anon.post('/api/auth/register/', {'role': 'MEMBER', 'access_role': 'manager', 'full_name': 'Kiran Rao',
                                               'username': 'kiran.rao', 'password': 'OrgUser#2026x',
+                                              'phone': '+91 98765 43210',
                                               'organisation_name': 'Horizon Labs',
                                               'organisation_id': 'HZN-901'}, format='json')
         self.assertEqual(r.status_code, 201, r.content)
@@ -283,6 +285,14 @@ class MemberAccountTests(SeededTestCase):
         self.assertEqual(subject.organisation.name, 'Horizon Labs')
         login = anon.post('/api/auth/login/', {'username': 'kiran.rao', 'password': 'OrgUser#2026x'}, format='json')
         self.assertEqual(login.status_code, 200)
+
+    def test_self_signup_requires_phone_number(self):
+        response = APIClient().post('/api/auth/register/', {
+            'role': 'MEMBER', 'full_name': 'Kiran Rao', 'username': 'kiran.without.phone',
+            'password': 'OrgUser#2026x',
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('phone', response.json()['error'].lower())
 
     def test_self_signup_cannot_claim_an_existing_id(self):
         r = APIClient().post('/api/auth/register/', {'role': 'MEMBER', 'full_name': 'Not Rahul', 'member_id': 'EMP-1021',
@@ -387,7 +397,7 @@ class ShowcaseSiteTests(SeededTestCase):
         ]
         result = seed_showcase(people, 'admin')
         self.assertEqual(result['sites'], 2)
-        self.assertEqual(result['incidents'], 2)
+        self.assertEqual(result['incidents'], 4)
         self.assertEqual(Organisation.objects.filter(name__in=[
             data['name'] for data in SITE_DATA.values()
         ]).count(), 2)
@@ -403,14 +413,73 @@ class ShowcaseSiteTests(SeededTestCase):
         community = Organisation.objects.get(name=SITE_DATA['gandhinagar']['name'])
         campus_stats = self.admin.get(f'/api/dashboard/analytics/?organisation={campus.id}').json()['counters']
         community_stats = self.admin.get(f'/api/dashboard/analytics/?organisation={community.id}').json()['counters']
-        self.assertEqual(campus_stats['open_incidents'], 1)
-        self.assertEqual(campus_stats['incidents_today'], 2)
+        self.assertEqual(campus_stats['open_incidents'], 2)
+        self.assertEqual(campus_stats['incidents_today'], 4)
         self.assertEqual(community_stats['open_incidents'], 0)
         self.assertEqual(community_stats['active_zones'], 2)
+        campus_matrix = self.admin.get(f'/api/access/matrix/?organisation={campus.id}').json()
+        self.assertEqual({zone['organisation'] for zone in campus_matrix['zones']}, {campus.id})
+        campus_role_codes = {role['code'] for role in campus_matrix['roles']}
+        self.assertIn('campus-student', campus_role_codes)
+        self.assertNotIn('community-resident', campus_role_codes)
 
         repeated = seed_showcase(people, 'admin')
         self.assertEqual(repeated['incidents'], 0)
         self.assertEqual(incidents.count(), 2)
+
+    def test_seed_adds_named_campus_people_and_optional_logins(self):
+        from .management.commands.seed_showcase_sites import seed_showcase
+
+        result = seed_showcase([], create_accounts=True)
+        credentials = result['created_credentials']
+        self.assertEqual(set(credentials), {'2SD23CS030', '2SD23CS011', '2SD23CS062', '2SD23CS019'})
+        campus_people = Vehicle.objects.filter(organisation__name='SDMCET Campus')
+        self.assertEqual(campus_people.count(), 4)
+        aryan = Vehicle.objects.get(vehicle_number='2SD23CS019')
+        dharesh = Vehicle.objects.get(vehicle_number='2SD23CS030')
+        self.assertEqual(aryan.driver_name, 'Aryan Shetty')
+        self.assertEqual(dharesh.driver_name, 'Dharesh Dodmani')
+        self.assertEqual(aryan.violations.get().status, 'ACKNOWLEDGED')
+        self.assertEqual(dharesh.violations.get().status, 'RESOLVED')
+
+        amogh = User.objects.get(username='2SD23CS011')
+        self.assertEqual(amogh.profile.role, 'ADMIN')
+        self.assertEqual(amogh.profile.assigned_vehicle_number, '2SD23CS011')
+        login = APIClient().post('/api/auth/login/', {
+            'username': '2SD23CS011', 'password': credentials['2SD23CS011'],
+        }, format='json')
+        self.assertEqual(login.status_code, 200, login.content)
+
+    def test_seed_preserves_existing_live_tracking_and_incidents(self):
+        from .management.commands.seed_showcase_sites import SITE_DATA, seed_showcase
+
+        previous_site = Organisation.objects.create(name='Existing Campus')
+        aryan = Vehicle.objects.create(
+            vehicle_number='2SD23CS019', driver_name='Aryan Shetty',
+            organisation=previous_site, subject_type='PERSON',
+            current_latitude=12.345, current_longitude=67.89,
+            current_status='APPROACHING_WARNING',
+        )
+        seed_showcase([], 'admin')
+        aryan.refresh_from_db()
+        self.assertEqual(aryan.organisation.name, SITE_DATA['campus']['name'])
+        self.assertEqual(aryan.current_latitude, 12.345)
+        self.assertEqual(aryan.current_longitude, 67.89)
+        self.assertEqual(aryan.current_status, 'APPROACHING_WARNING')
+
+        zone = RestrictedZone.objects.get(name='Campus Restricted Laboratory')
+        live_incident = ViolationLog.objects.create(
+            vehicle=aryan, zone=zone, latitude=12.345, longitude=67.89,
+            status='ACTIVE', security_notes='Live incident; do not overwrite.',
+        )
+        seed_showcase([], 'admin')
+        live_incident.refresh_from_db()
+        self.assertEqual(live_incident.status, 'ACTIVE')
+        self.assertEqual(live_incident.security_notes, 'Live incident; do not overwrite.')
+        simulated = ViolationLog.objects.filter(
+            vehicle=aryan, zone=zone, security_notes__startswith='SIMULATED DEMO EVENT',
+        )
+        self.assertEqual(simulated.count(), 1)
 
     def test_subject_location_does_not_trigger_a_different_sites_zone(self):
         from .management.commands.seed_showcase_sites import SITE_DATA, seed_showcase

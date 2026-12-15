@@ -124,6 +124,7 @@ class ViolationLogSerializer(serializers.ModelSerializer):
     severity = serializers.ReadOnlyField(source='zone.severity')
     subject_type = serializers.ReadOnlyField(source='vehicle.subject_type')
     organisation_name = serializers.ReadOnlyField(source='zone.organisation.name')
+    organisation_id = serializers.ReadOnlyField(source='zone.organisation_id')
 
     class Meta:
         model = ViolationLog

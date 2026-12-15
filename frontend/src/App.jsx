@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import LandingPage from './components/LandingPage';
 import SignupPage from './components/SignupPage';
 import LoginPage from './components/LoginPage';
@@ -100,8 +100,42 @@ export default function App() {
   const [focusTarget, setFocusTarget] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [siteName, setSiteName] = useState('');
+  const [selectedSiteId, setSelectedSiteId] = useState(null);
   const soundRef = useRef(soundEnabled);
   const demoStartedRef = useRef(false);
+
+  const siteOptions = useMemo(() => {
+    const sites = new Map();
+    [...zones, ...vehicles].forEach((item) => {
+      if (item.organisation == null || !item.organisation_name) return;
+      sites.set(String(item.organisation), {
+        id: String(item.organisation),
+        name: item.organisation_name,
+      });
+    });
+    return [...sites.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [zones, vehicles]);
+  const preferredSiteId = selectedSiteId ?? (
+    siteOptions.find(site => site.name === 'SDMCET Campus')?.id ?? siteOptions[0]?.id ?? ''
+  );
+  const effectiveSiteId = siteOptions.some(site => site.id === preferredSiteId) ? preferredSiteId : '';
+  const selectedSiteName = siteOptions.find(site => site.id === effectiveSiteId)?.name || '';
+  const visibleZones = useMemo(() => zones.filter(zone =>
+    !effectiveSiteId || String(zone.organisation) === effectiveSiteId), [zones, effectiveSiteId]);
+  const visibleVehicles = useMemo(() => vehicles.filter(vehicle =>
+    !effectiveSiteId || String(vehicle.organisation) === effectiveSiteId), [vehicles, effectiveSiteId]);
+  const visibleViolations = useMemo(() => violations.filter(violation =>
+    !effectiveSiteId || String(violation.organisation_id) === effectiveSiteId),
+  [violations, effectiveSiteId]);
+  const scopedStats = useMemo(() => {
+    if (!stats || !effectiveSiteId) return stats;
+    return {
+      ...stats,
+      active_violations: visibleViolations.filter(item => item.status === 'ACTIVE').length,
+      active_zones: visibleZones.filter(item => item.is_active).length,
+      total_vehicles: visibleVehicles.length,
+    };
+  }, [stats, effectiveSiteId, visibleViolations, visibleZones, visibleVehicles]);
 
   useEffect(() => { soundRef.current = soundEnabled; }, [soundEnabled]);
 
@@ -338,7 +372,7 @@ export default function App() {
         role={userRole}
         activeTab={visibleTab}
         setActiveTab={setActiveTab}
-        activeIncidents={stats?.active_violations ?? 0}
+        activeIncidents={scopedStats?.active_violations ?? 0}
         siteName={siteName}
         organisationName={currentUser?.organisation_name || ''}
       />
@@ -347,12 +381,21 @@ export default function App() {
           activeTab={visibleTab}
           setActiveTab={setActiveTab}
           wsConnected={wsConnected}
-          stats={stats}
+          stats={scopedStats}
           currentUser={currentUser}
-          vehicles={vehicles}
-          zones={zones}
+          vehicles={visibleVehicles}
+          zones={visibleZones}
+          siteOptions={siteOptions}
+          selectedSiteId={effectiveSiteId}
+          onSiteChange={(id) => {
+            setSelectedSiteId(id);
+            setFocusTarget(null);
+          }}
           siteName={siteName}
           onSearchSelect={(result) => {
+            if (result?.item?.organisation != null) {
+              setSelectedSiteId(String(result.item.organisation));
+            }
             setActiveTab('security');
             setFocusTarget({ ...result, at: Date.now() });
           }}
@@ -361,22 +404,24 @@ export default function App() {
 
         {fullBleed ? (
           <LiveMap
-            zones={zones}
-            vehicles={vehicles}
-            violations={violations}
+            zones={visibleZones}
+            vehicles={visibleVehicles}
+            violations={visibleViolations}
             presetRoutes={presetRoutes}
             latestAlert={latestAlert}
             soundEnabled={soundEnabled}
             setSoundEnabled={setSoundEnabled}
             onRefresh={loadAllData}
             focusTarget={focusTarget}
+            selectedSiteId={effectiveSiteId}
+            selectedSiteName={selectedSiteName}
           />
         ) : (
           <main className="w-full flex-1 p-4 sm:p-6">
             {visibleTab === 'portal' && (
               <UserPortal
                 currentUser={currentUser}
-                zones={zones}
+                zones={visibleZones}
                 driverAlert={driverAlert}
                 soundEnabled={soundEnabled}
                 setSoundEnabled={setSoundEnabled}
@@ -385,24 +430,31 @@ export default function App() {
             )}
 
             {visibleTab === 'zones' && isStaff && (
-              <ZoneStudio zones={zones} onRefreshZones={loadAllData} />
+              <ZoneStudio zones={visibleZones} onRefreshZones={loadAllData} />
             )}
 
             {visibleTab === 'access' && isStaff && (
-              <AccessControl currentUser={currentUser} />
+              <AccessControl
+                currentUser={currentUser}
+                selectedOrganisationId={effectiveSiteId}
+                selectedOrganisationName={selectedSiteName}
+              />
             )}
 
             {visibleTab === 'registry' && isStaff && (
-              <Registry vehicles={vehicles} currentUser={currentUser} onChanged={loadAllData} />
+              <Registry vehicles={visibleVehicles} currentUser={currentUser} onChanged={loadAllData} />
             )}
 
             {visibleTab === 'audit' && isStaff && (
               <AuditTrail
-                violations={violations}
+                violations={visibleViolations}
                 onRefresh={loadAllData}
                 onFocusIncident={(incident) => {
                   setActiveTab('security');
                   const vehicle = vehicles.find(item => item.vehicle_number === incident.vehicle_number);
+                  if (incident.organisation_id != null) {
+                    setSelectedSiteId(String(incident.organisation_id));
+                  }
                   setFocusTarget({
                     type: 'incident',
                     item: {

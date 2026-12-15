@@ -179,6 +179,8 @@ export default function LiveMap({
   setSoundEnabled,
   onRefresh,
   focusTarget,
+  selectedSiteId = '',
+  selectedSiteName = '',
 }) {
   const mapRef = useRef(null);
   const [basemap, setBasemap] = useState('satellite');
@@ -198,26 +200,18 @@ export default function LiveMap({
   const [simPlaying, setSimPlaying] = useState(false);
   const [clickPingMode, setClickPingMode] = useState(false);
   const [simFeedback, setSimFeedback] = useState('');
-  const [selectedSite, setSelectedSite] = useState(null);
 
-  const siteNames = useMemo(() => [...new Set(
-    [...zones, ...vehicles].map(item => item.organisation_name).filter(Boolean)
-  )].sort(), [zones, vehicles]);
+  const localFocusSiteId = focus?.item?.organisation ?? focus?.item?.organisation_id;
+  const localFocus = focus && (!selectedSiteId || String(localFocusSiteId) === String(selectedSiteId))
+    ? focus : null;
   // The latest active local selection or header focus wins.
-  const activeFocus = [focus, focusTarget]
+  const activeFocus = [localFocus, focusTarget]
     .filter(item => item && (item !== focusTarget || item.at > dismissedFocusAt))
     .sort((a, b) => b.at - a.at)[0] || null;
-  const activeSite = activeFocus?.type === 'incident' && activeFocus.item.organisation_name
-    ? activeFocus.item.organisation_name
-    : selectedSite ?? (siteNames.includes('SDMCET Campus') ? 'SDMCET Campus' : '');
-  const activeSiteId = activeSite
-    ? zones.find(zone => zone.organisation_name === activeSite)?.organisation
-      ?? vehicles.find(vehicle => vehicle.organisation_name === activeSite)?.organisation
-    : null;
-  const activeZones = zones.filter(z => z.is_active
-    && (!activeSite || z.organisation_name === activeSite));
-  const located = vehicles.filter(v => v.current_latitude != null && v.current_longitude != null
-    && (!activeSite || v.organisation_name === activeSite));
+  const activeSite = selectedSiteName;
+  const activeSiteId = selectedSiteId || null;
+  const activeZones = zones.filter(z => z.is_active);
+  const located = vehicles.filter(v => v.current_latitude != null && v.current_longitude != null);
 
   const loadAnalytics = useCallback(() => {
     fetchDashboardAnalytics(activeSiteId).then(setAnalytics).catch(() => {});
@@ -698,30 +692,7 @@ export default function LiveMap({
             )}
           </Panel>
 
-          <Panel title="Geofences" icon={MapPin} action={siteNames.length > 0 && (
-            <label className="flex min-w-0 items-center gap-1.5">
-              <span className="sr-only">Select site</span>
-              <select
-                value={activeSite}
-                onChange={(event) => {
-                  const nextSite = event.target.value;
-                  setSelectedSite(nextSite);
-                  setSelectedId(-1);
-                  setFocus(null);
-                  setDismissedFocusAt(Date.now());
-                  const nextZones = zones.filter(zone => zone.is_active
-                    && (!nextSite || zone.organisation_name === nextSite));
-                  const points = nextZones.flatMap(zone => zone.coordinates || []);
-                  if (points.length) mapRef.current?.flyToBounds(L.latLngBounds(points), { ...fitPadding(), maxZoom: 17 });
-                }}
-                className="max-w-[145px] truncate bg-transparent text-[10.5px] font-semibold text-neutral-100 outline-none"
-                aria-label="Select site"
-              >
-                <option value="">All sites</option>
-                {siteNames.map(name => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </label>
-          )}>
+          <Panel title="Geofences" icon={MapPin}>
             <p className="mb-2 text-[10px] text-neutral-500">{activeZones.length} active zones</p>
             <ul className="space-y-1">
               {activeZones.map(zone => {

@@ -107,14 +107,23 @@ class AccessMatrixAPIView(APIView):
     def get(self, request):
         site = SiteSettings.load()
         roles = AccessRole.objects.filter(role_set__in=site.active_role_sets())
-        zones = RestrictedZone.objects.all().order_by('name')
+        zones = RestrictedZone.objects.all().select_related('organisation').order_by('name')
         rules = ZoneAccessRule.objects.select_related('zone', 'role').filter(role__in=roles)
+        organisation_id = request.query_params.get('organisation')
+        if organisation_id:
+            if not organisation_id.isdigit():
+                return error_response('Organisation must be a numeric site ID.')
+            zones = zones.filter(organisation_id=int(organisation_id))
+            rules = rules.filter(zone__organisation_id=int(organisation_id))
+            roles = roles.filter(id__in=rules.values('role_id')).distinct()
         return Response({
             'site': SiteSettingsSerializer(site).data,
             'roles': AccessRoleSerializer(roles, many=True).data,
             'zones': [{'id': z.id, 'name': z.name, 'zone_type': z.zone_type,
                        'zone_type_label': z.get_zone_type_display(), 'severity': z.severity,
-                       'is_active': z.is_active} for z in zones],
+                       'is_active': z.is_active, 'organisation': z.organisation_id,
+                       'organisation_name': z.organisation.name if z.organisation_id else ''}
+                      for z in zones],
             'rules': ZoneAccessRuleSerializer(rules, many=True).data,
         })
 

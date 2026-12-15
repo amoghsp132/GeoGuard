@@ -119,7 +119,7 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
     setError('');
 
     const phoneDigits = phone.replace(/\D/g, '');
-    if (!isMember && (phoneDigits.length < 7 || phoneDigits.length > 15)) {
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
       setError('Enter a phone number containing 7 to 15 digits.');
       return;
     }
@@ -344,25 +344,23 @@ export default function SignupPage({ onGoToLogin, onGoToLanding, onAuthSuccess }
                 )}
 
                 {/* Phone Number */}
-                {!isMember && (
-                  <div>
-                    <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
-                      Phone Number *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      inputMode="tel"
-                      autoComplete="tel"
-                      minLength={7}
-                      maxLength={20}
-                      placeholder="+91 98765 43210"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
-                    />
-                  </div>
-                )}
+                <div>
+                  <label className="text-xs font-bold text-neutral-400 block mb-1 uppercase tracking-wider">
+                    Phone Number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    inputMode="tel"
+                    autoComplete="tel"
+                    minLength={7}
+                    maxLength={20}
+                    placeholder="+91 98765 43210"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-800 text-white rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-white transition placeholder:text-neutral-600"
+                  />
+                </div>
 
                 {/* Optional Location Capture */}
                 <div>

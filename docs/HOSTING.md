@@ -62,22 +62,32 @@ database (e.g. Neon free plan); then the backup is not needed.
 ## Multi-site demonstration data
 
 From `backend`, run `python manage.py seed_showcase_sites` to create the
-SDMCET Campus and Gandhinagar Community sites, their perimeter and restricted
-zones, and site-specific access roles. The live dashboard's site selector lets
-an administrator switch between the sites. Geofence evaluation uses the
-tracked subject's site and does not apply another site's zones.
+SDMCET Campus and Gandhinagar Community sites, their zones, site-specific
+access roles, synthetic community members, and the requested campus people:
+Dharesh Dodmani (2SD23CS030), Amogh Patil (2SD23CS011), Neha Hunashikatti
+(2SD23CS062), and Aryan Shetty (2SD23CS019). Aryan's incident is acknowledged;
+Dharesh's is resolved. Both are explicitly marked as simulated, not live
+enforcement records.
 
-Campus people and existing logins can be supplied privately through the
-`GEOGUARD_SHOWCASE_PEOPLE_JSON` environment variable. Use objects with
-`site` (`campus` or `gandhinagar`), `id`, `name`, and role (`campus-student`,
-`campus-security`, `community-resident`, or `community-security`). Optional
-`login_username` links an existing account; `account_role` may be `DRIVER` or
-`ADMIN`. `demo_incident_status` may be `ACKNOWLEDGED` or `RESOLVED` to create
-an explicitly simulated incident. Set `GEOGUARD_SHOWCASE_OWNER_USERNAME` to
-the existing admin login to ensure it has administrator access. The command
-does not create accounts or set/reset passwords; create and verify login
-accounts separately. Keep this JSON and account names/IDs out of source
-control, public logs, and public database backups.
+The global dashboard site selector filters monitoring, people and vehicles,
+zones, incidents, and the access matrix. Geofence evaluation uses the tracked
+subject's site and does not apply another site's zones.
+
+By default the command creates tracked demo records and links matching existing
+accounts whose usernames are the provided IDs. To create missing demo logins,
+run `python manage.py seed_showcase_sites --create-accounts`. It generates a
+random password for each new account and prints it once; usernames are the
+provided IDs. Existing accounts keep their existing passwords. Treat generated
+passwords and the names/IDs as personal data and distribute credentials only
+through a private channel.
+
+For existing accounts with different usernames, provide `login_username` in
+`GEOGUARD_SHOWCASE_PEOPLE_JSON`. Objects use `site` (`campus` or `gandhinagar`),
+`id`, `name`, and role (`campus-student`, `campus-security`,
+`community-resident`, or `community-security`). `account_role` may be `DRIVER`
+or `ADMIN`; `demo_incident_status` may be `ACKNOWLEDGED` or `RESOLVED`. Set
+`GEOGUARD_SHOWCASE_OWNER_USERNAME` to an existing admin login when needed.
+Signup requires a valid phone number for every account role.
 
 For example, set the variable to a JSON array with private values before
 running the command. Assign `demo_incident_status: "ACKNOWLEDGED"` and

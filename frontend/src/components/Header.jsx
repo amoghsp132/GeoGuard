@@ -38,6 +38,9 @@ export default function Header({
   currentUser,
   vehicles = [],
   zones = [],
+  siteOptions = [],
+  selectedSiteId = '',
+  onSiteChange,
   onSearchSelect,
   onLogout,
   siteName = '',
@@ -49,7 +52,8 @@ export default function Header({
   const role = currentUser?.role;
   const isStaff = role === 'ADMIN' || role === 'SECURITY';
   const activeIncidents = stats?.active_violations ?? 0;
-  const orgLabel = currentUser?.organisation_name || siteName || 'GeoGuard';
+  const selectedSiteName = siteOptions.find(site => site.id === selectedSiteId)?.name;
+  const orgLabel = selectedSiteName || currentUser?.organisation_name || siteName || 'GeoGuard';
 
   const tabs = TABS.filter(t => {
     if (t.admin) return role === 'ADMIN';
@@ -94,6 +98,24 @@ export default function Header({
         </button>
 
         <div className="ml-auto flex items-center gap-2">
+          {isStaff && siteOptions.length > 1 && (
+            <label className="flex h-9 min-w-0 items-center gap-1.5 rounded-xl border border-white/[0.07] bg-neutral-950 px-2">
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-neutral-500" />
+              <span className="sr-only">Select site</span>
+              <select
+                aria-label="Select site"
+                value={selectedSiteId}
+                onChange={(event) => onSiteChange?.(event.target.value)}
+                className="max-w-[110px] truncate bg-transparent text-[11px] font-medium text-neutral-200 outline-none sm:max-w-[145px]"
+              >
+                <option value="">All sites</option>
+                {siteOptions.map(site => (
+                  <option key={site.id} value={site.id}>{site.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
           {/* Search */}
           {isStaff && (
             <div className="relative hidden md:block" ref={searchRef}>

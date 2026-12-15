@@ -397,10 +397,7 @@ class RegisterAPIView(APIView):
                 validate_email(email)
             except DjangoValidationError:
                 return error_response('Enter a valid email address.')
-        if role == 'MEMBER':
-            if phone and not _validate_phone(phone):
-                return error_response('Phone must contain 7 to 15 digits.')
-        elif not _validate_phone(phone):
+        if not _validate_phone(phone):
             return error_response('A valid phone number containing 7 to 15 digits is required.')
         if role == 'DRIVER':
             if not vehicle_number:

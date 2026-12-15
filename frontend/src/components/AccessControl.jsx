@@ -120,7 +120,7 @@ function RuleEditor({ zone, role, rule, onCancel, onSave, saving }) {
   );
 }
 
-function AccessMatrix({ isAdmin }) {
+function AccessMatrix({ isAdmin, selectedOrganisationId }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
@@ -128,8 +128,8 @@ function AccessMatrix({ isAdmin }) {
   const [filter, setFilter] = useState('');
 
   const load = useCallback(() => {
-    fetchAccessMatrix().then(setData).catch(err => setError(err.message));
-  }, []);
+    fetchAccessMatrix(selectedOrganisationId).then(setData).catch(err => setError(err.message));
+  }, [selectedOrganisationId]);
   useEffect(() => { load(); }, [load]);
 
   const ruleMap = useMemo(() => {
@@ -172,7 +172,7 @@ function AccessMatrix({ isAdmin }) {
         </div>
         <div className="flex items-center gap-2">
           <input className="ent-input" placeholder="Filter zones" value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <button type="button" className="ent-btn" onClick={load}><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
+          <button type="button" className="ent-btn" onClick={() => { setError(''); load(); }}><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
         </div>
       </div>
       <div className="overflow-x-auto">
@@ -442,7 +442,11 @@ function SiteTab({ isAdmin, site, onSaved }) {
   );
 }
 
-export default function AccessControl({ currentUser }) {
+export default function AccessControl({
+  currentUser,
+  selectedOrganisationId = '',
+  selectedOrganisationName = '',
+}) {
   const isAdmin = currentUser?.role === 'ADMIN';
   const [tab, setTab] = useState('matrix');
   const [site, setSite] = useState(null);
@@ -461,7 +465,7 @@ export default function AccessControl({ currentUser }) {
   return (
     <div className="ent-page">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="ent-card ent-kpi"><p className="ent-kpi-label">Organisation</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>{site?.site_name || '—'}</p></div>
+        <div className="ent-card ent-kpi"><p className="ent-kpi-label">Selected site</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>{selectedOrganisationName || 'All sites'}</p></div>
         <div className="ent-card ent-kpi"><p className="ent-kpi-label">Organisation type</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>{SITE_TYPES.find(t => t.value === site?.site_type)?.label || '—'}</p></div>
         <div className="ent-card ent-kpi"><p className="ent-kpi-label">Default policy</p><p className="ent-kpi-value" style={{ fontSize: 16 }}>Deny unless granted</p></div>
       </div>
@@ -474,7 +478,7 @@ export default function AccessControl({ currentUser }) {
           );
         })}
       </div>
-      {tab === 'matrix' && <AccessMatrix key={matrixKey} isAdmin={isAdmin} />}
+      {tab === 'matrix' && <AccessMatrix key={`${matrixKey}-${selectedOrganisationId || 'all'}`} isAdmin={isAdmin} selectedOrganisationId={selectedOrganisationId} />}
       {tab === 'roles' && <RolesTab isAdmin={isAdmin} siteSets={siteSets} />}
       {tab === 'areas' && <AreaTypesTab isAdmin={isAdmin} />}
       {tab === 'site' && <SiteTab isAdmin={isAdmin} site={site} onSaved={(s) => { setSite(s); setMatrixKey(k => k + 1); }} />}
